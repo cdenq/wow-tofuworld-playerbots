@@ -91,8 +91,10 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
         return;
 
     // has bot already been added?
+    // Tofu: connected is enough. A character that is between maps or still being added to its map is not in world,
+    // and a second login would make a second Player for the same GUID.
     Player* bot = ObjectAccessor::FindConnectedPlayer(playerGuid);
-    if (bot && bot->IsInWorld())
+    if (bot)
         return;
 
     uint32 accountId = sCharacterCache->GetCharacterAccountIdByGuid(playerGuid);
@@ -252,6 +254,19 @@ bool PlayerbotHolder::IsAccountLinked(uint32 accountId, uint32 linkedAccountId)
 void PlayerbotHolder::HandlePlayerBotLoginCallback(PlayerbotLoginQueryHolder const& holder, WorldSession* botSession)
 {
     uint32 botAccountId = holder.GetAccountId();
+
+    // Tofu: the character may have logged in, or its owner's client may have started loading a character, while this
+    // holder was in flight. Drop the bot login instead of making a second Player for the same GUID. The session is
+    // torn down by UpdatePendingLogins(), like the failure path below.
+    WorldSession* ownerSession = sWorldSessionMgr->FindSession(botAccountId);
+    if (ObjectAccessor::FindConnectedPlayer(holder.GetGuid()) ||
+        (ownerSession && ownerSession != botSession && ownerSession->PlayerLoading()))
+    {
+        LOG_INFO("playerbots", "Bot login dropped: character {} (account {}) is already connected or loading",
+                 holder.GetGuid().GetCounter(), botAccountId);
+        AbandonPendingLogin(holder.GetGuid());
+        return;
+    }
 
     botSession->HandlePlayerLoginFromDB(holder);  // will delete lqh
 
