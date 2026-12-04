@@ -820,7 +820,14 @@ std::mutex g_DungeonMutex;
 std::unordered_map<ObjectGuid::LowType, uint8> g_LfgRoles;
 std::unordered_set<ObjectGuid::LowType> g_DungeonBusy;
 std::vector<DungeonClearRequest> g_ClearRequests;
-std::unordered_map<ObjectGuid::LowType, bool> g_ClearResults;  // group low guid -> all bosses cleared
+// Tofu: keyed by the request's leader, not the group id (the core hands a freed group id to the next new group). A
+// result only exists while its leader's request does: RequestDungeonClear and CancelDungeonClear erase it.
+struct DungeonClearResult
+{
+    ObjectGuid::LowType groupLow = 0;  // the leader's group when the run ended
+    bool allCleared = false;
+};
+std::unordered_map<ObjectGuid, DungeonClearResult> g_ClearResults;  // request leader -> result
 }  // namespace
 
 void SetLfgRoles(ObjectGuid::LowType guid, uint8 roles)
@@ -862,6 +869,7 @@ bool IsTofuPartyBot(Player* player)
 void RequestDungeonClear(ObjectGuid leader, bool hardcore)
 {
     std::lock_guard lock(g_DungeonMutex);
+    g_ClearResults.erase(leader);  // Tofu: a result left from an earlier run is not this run's
     for (DungeonClearRequest& request : g_ClearRequests)
     {
         if (request.leader == leader)
@@ -884,6 +892,7 @@ void CancelDungeonClear(ObjectGuid leader)
     g_ClearRequests.erase(std::remove_if(g_ClearRequests.begin(), g_ClearRequests.end(),
                                          [&](DungeonClearRequest const& r) { return r.leader == leader; }),
                           g_ClearRequests.end());
+    g_ClearResults.erase(leader);  // Tofu: an unread result goes with its request
 }
 
 std::vector<DungeonClearRequest> GetDungeonClearRequests()
@@ -906,26 +915,33 @@ void ReportDungeonClearEnded(Player* tank, bool allCleared)
     if (!group)
         return;
 
-    ObjectGuid const leader = group->GetLeaderGUID();
+    // Tofu: the result is stored under the leader of the started request whose leader is in this group.
     std::lock_guard lock(g_DungeonMutex);
-    bool tracked = false;
     for (DungeonClearRequest const& request : g_ClearRequests)
-        if (request.leader == leader && request.started)
-            tracked = true;
+    {
+        if (!request.started || !group->IsMember(request.leader))
+            continue;
 
-    if (tracked)
-        g_ClearResults[group->GetGUID().GetCounter()] = allCleared;
+        DungeonClearResult& result = g_ClearResults[request.leader];
+        result.groupLow = group->GetGUID().GetCounter();
+        result.allCleared = allCleared;
+        break;
+    }
 }
 
 bool ConsumeDungeonClearResult(ObjectGuid::LowType groupLow, bool& allCleared)
 {
+    // Tofu: results are kept per request leader; the caller's group is matched against the group each one ended in.
     std::lock_guard lock(g_DungeonMutex);
-    auto itr = g_ClearResults.find(groupLow);
-    if (itr == g_ClearResults.end())
-        return false;
+    for (auto itr = g_ClearResults.begin(); itr != g_ClearResults.end(); ++itr)
+    {
+        if (itr->second.groupLow != groupLow)
+            continue;
 
-    allCleared = itr->second;
-    g_ClearResults.erase(itr);
-    return true;
+        allCleared = itr->second.allCleared;
+        g_ClearResults.erase(itr);
+        return true;
+    }
+    return false;
 }
 }  // namespace TofuAutonomousAlt
