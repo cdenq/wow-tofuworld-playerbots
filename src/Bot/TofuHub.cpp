@@ -271,10 +271,10 @@ bool DoErrand(PlayerbotAI* botAI, Player* bot, Errand const& errand, HubVisit& v
             bot->DurabilityRepairAll(true, 1.0f, false);
 
             HubSettings const hub = GetHubSettings();
+            // Tofu: the generic buy always runs (food, water, reagents); hub ammo, when set, comes on top of it.
+            botAI->DoSpecificAction("buy", Event("buy", "vendor"), true);
             if (hub.ammoVendorEntry)
                 BuyHubAmmo(bot, vendor, hub.ammoVendorEntry);
-            else
-                botAI->DoSpecificAction("buy", Event("buy", "vendor"), true);
             return true;
         }
         case ErrandKind::ClassTrainer:
