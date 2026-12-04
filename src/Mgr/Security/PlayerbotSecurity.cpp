@@ -8,6 +8,7 @@
 #include "LFGMgr.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "TofuAutonomousAlt.h"
 
 PlayerbotSecurity::PlayerbotSecurity(Player* const bot) : bot(bot)
 {
@@ -39,8 +40,9 @@ PlayerbotSecurityLevel PlayerbotSecurity::LevelFor(Player* from, DenyReason* rea
         return PLAYERBOT_SECURITY_DENY_ALL;
     }
 
-    // Tofu: only random bots refuse players of the other faction. A player's altbots (own account, guild, or linked
-    // account; the checks below decide) obey their owner across factions (the realm allows cross-faction groups).
+    // Tofu: random bots refuse every player of the other faction here. Other bots (a player's altbots) obey their
+    // master across factions (the realm allows cross-faction groups) and refuse an opposing player who may not
+    // control them; that check is in the non-random tail at the end of this function.
     if (sPlayerbotAIConfig.IsInRandomAccountList(account))
     {
         // (duplicate check in case of faction change)
@@ -159,6 +161,17 @@ PlayerbotSecurityLevel PlayerbotSecurity::LevelFor(Player* from, DenyReason* rea
     // Non-random bots: only their master has full access
     if (botAI->GetMaster() == from)
         return PLAYERBOT_SECURITY_ALLOW_ALL;
+
+    // Tofu: a stranger of the other faction gets nothing, as before the cross-faction change. Someone who may control
+    // the bot (same account, guildmate with AllowGuildBots, linked account with AllowTrustedAccountBots) still gets
+    // the invite level below.
+    if (botAI->IsOpposing(from) && !TofuAutonomousAlt::CanControl(bot, from))
+    {
+        if (reason)
+            *reason = PLAYERBOT_DENY_OPPOSING;
+
+        return PLAYERBOT_SECURITY_DENY_ALL;
+    }
 
     if (reason)
         *reason = PLAYERBOT_DENY_NOT_YOURS;
