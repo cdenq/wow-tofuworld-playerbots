@@ -90,7 +90,18 @@ std::unordered_map<ObjectGuid::LowType, CraftState> g_Craft;
 // ItemUsageValue asks AssumeCraftedByBot while the goal search evaluates a recipe's item.
 thread_local uint32 t_AssumeCraftedItem = 0;
 
+// Tofu: ids, not pointers. `.reload trainer` rebuilds ObjectMgr's trainer storage, so the trainer and its spell are
+// looked up again at each use (ResolveTrainerSpell) and an entry that is no longer found is skipped.
 struct ProfessionTrainerSpell
+{
+    uint32 trainerEntry;  // creature entry
+    uint32 spellId;       // trainer spell id
+    uint32 spellIndex;    // where the spell was in the trainer's list when the index was built (a hint)
+    uint32 learnedSpell;
+};
+
+// Tofu: an index entry with its trainer and spell as they are now; only valid inside the call that resolved it.
+struct ResolvedTrainerSpell
 {
     Trainer::Trainer const* trainer;
     Trainer::Spell const* spell;
@@ -126,6 +137,26 @@ uint32 LearnedSpellOf(uint32 trainerSpellId)
     return trainerSpellId;
 }
 
+// Tofu: false when the trainer or the spell is gone after a trainer reload.
+bool ResolveTrainerSpell(ProfessionTrainerSpell const& entry, ResolvedTrainerSpell& resolved)
+{
+    Trainer::Trainer const* trainer = sObjectMgr->GetTrainer(entry.trainerEntry);
+    if (!trainer)
+        return false;
+
+    std::vector<Trainer::Spell> const& spells = trainer->GetSpells();
+    Trainer::Spell const* spell = entry.spellIndex < spells.size() && spells[entry.spellIndex].SpellId == entry.spellId
+                                      ? &spells[entry.spellIndex]
+                                      : trainer->GetSpell(entry.spellId);
+    if (!spell)
+        return false;
+
+    resolved.trainer = trainer;
+    resolved.spell = spell;
+    resolved.learnedSpell = entry.learnedSpell;
+    return true;
+}
+
 void BuildIndex()
 {
     for (auto const& [entry, creatureTemplate] : *sObjectMgr->GetCreatureTemplates())
@@ -134,12 +165,15 @@ void BuildIndex()
         {
             if (trainer->GetTrainerType() == Trainer::Type::Tradeskill)
             {
-                for (Trainer::Spell const& spell : trainer->GetSpells())
+                // Tofu: store the creature entry and spell id, never pointers into the trainer storage.
+                std::vector<Trainer::Spell> const& spells = trainer->GetSpells();
+                for (uint32 index = 0; index < spells.size(); ++index)
                 {
+                    Trainer::Spell const& spell = spells[index];
                     uint32 const learned = LearnedSpellOf(spell.SpellId);
                     uint32 const skill = learned ? SkillOfSpell(learned) : 0;
                     if (skill)
-                        g_TrainerSpellsBySkill[skill].push_back({trainer, &spell, learned});
+                        g_TrainerSpellsBySkill[skill].push_back({entry, spell.SpellId, index, learned});
                 }
             }
         }
@@ -592,35 +626,41 @@ uint32 LearnProfessions(Player* bot, Creature* trainerNpc, uint32* shortfall)
 
         for (uint32 pass = 0; pass < 5; ++pass)
         {
-            std::vector<ProfessionTrainerSpell const*> candidates;
+            // Tofu: the trainer and spell are resolved from the stored ids in this call (trainer reload safe).
+            std::vector<ResolvedTrainerSpell> candidates;
             std::unordered_set<uint32> seen;
-            for (ProfessionTrainerSpell const& entry : itr->second)
+            for (ProfessionTrainerSpell const& indexed : itr->second)
             {
-                if (onlyTrainer && entry.trainer != onlyTrainer)
+                if (seen.contains(indexed.spellId) || bot->HasSpell(indexed.learnedSpell))
                     continue;
-                if (seen.contains(entry.spell->SpellId) || bot->HasSpell(entry.learnedSpell))
+
+                ResolvedTrainerSpell entry;
+                if (!ResolveTrainerSpell(indexed, entry))
+                    continue;
+                if (onlyTrainer && entry.trainer != onlyTrainer)
                     continue;
                 if (!entry.trainer->IsTrainerValidForPlayer(bot) || !entry.trainer->CanTeachSpell(bot, entry.spell))
                     continue;
 
                 seen.insert(entry.spell->SpellId);
-                candidates.push_back(&entry);
+                candidates.push_back(entry);
             }
 
             if (candidates.empty())
                 break;
 
             std::sort(candidates.begin(), candidates.end(),
-                      [](ProfessionTrainerSpell const* a, ProfessionTrainerSpell const* b)
+                      [](ResolvedTrainerSpell const& a, ResolvedTrainerSpell const& b)
                       {
-                          if (a->spell->ReqSkillRank != b->spell->ReqSkillRank)
-                              return a->spell->ReqSkillRank < b->spell->ReqSkillRank;
-                          return a->spell->MoneyCost < b->spell->MoneyCost;
+                          if (a.spell->ReqSkillRank != b.spell->ReqSkillRank)
+                              return a.spell->ReqSkillRank < b.spell->ReqSkillRank;
+                          return a.spell->MoneyCost < b.spell->MoneyCost;
                       });
 
             uint32 learnedThisPass = 0;
-            for (ProfessionTrainerSpell const* entry : candidates)
+            for (ResolvedTrainerSpell const& resolved : candidates)
             {
+                ResolvedTrainerSpell const* entry = &resolved;
                 if (bot->HasSpell(entry->learnedSpell) || !entry->trainer->CanTeachSpell(bot, entry->spell))
                     continue;
                 if (bot->GetMoney() < entry->spell->MoneyCost)
@@ -943,10 +983,22 @@ uint32 TrainerProfessionSkill(Creature* creature)
         return 0;
 
     EnsureIndex();
+    // Tofu: compare by the trainer each indexed creature entry has now (trainer reload safe).
     for (auto const& [skill, spells] : g_TrainerSpellsBySkill)
+    {
+        uint32 lastEntry = 0;
+        Trainer::Trainer const* lastTrainer = nullptr;
         for (ProfessionTrainerSpell const& entry : spells)
-            if (entry.trainer == trainer)
+        {
+            if (entry.trainerEntry != lastEntry)
+            {
+                lastEntry = entry.trainerEntry;
+                lastTrainer = sObjectMgr->GetTrainer(lastEntry);
+            }
+            if (lastTrainer == trainer)
                 return skill;
+        }
+    }
     return 0;
 }
 
@@ -965,10 +1017,14 @@ bool HasTrainableProfessionRank(Player* bot)
         if (itr == g_TrainerSpellsBySkill.end())
             continue;
 
-        for (ProfessionTrainerSpell const& entry : itr->second)
+        for (ProfessionTrainerSpell const& indexed : itr->second)
         {
-            SpellInfo const* learned = sSpellMgr->GetSpellInfo(entry.learnedSpell);
-            if (!learned || !learned->IsPrimaryProfession() || bot->HasSpell(entry.learnedSpell))
+            SpellInfo const* learned = sSpellMgr->GetSpellInfo(indexed.learnedSpell);
+            if (!learned || !learned->IsPrimaryProfession() || bot->HasSpell(indexed.learnedSpell))
+                continue;
+            // Tofu: resolved from the stored ids (trainer reload safe).
+            ResolvedTrainerSpell entry;
+            if (!ResolveTrainerSpell(indexed, entry))
                 continue;
             if (entry.trainer->CanTeachSpell(bot, entry.spell) && bot->GetMoney() >= entry.spell->MoneyCost)
                 return true;
