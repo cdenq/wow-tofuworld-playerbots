@@ -38,7 +38,16 @@ void AutoMaintenanceOnLevelupAction::AutoTeleportForLevel()
         return;
 
     if (autonomousAlt)
+    {
+        // Tofu: never out of an instance, a queued or running dungeon, a hub visit, or a group. A party is moved by
+        // the altbots module, and teleporting its leader out of a dungeon would end the run.
+        ObjectGuid::LowType const guid = bot->GetGUID().GetCounter();
+        if (bot->GetMap()->Instanceable() || TofuAutonomousAlt::IsDungeonBusy(guid) ||
+            TofuAutonomousAlt::IsHubVisitActive(guid) || bot->GetGroup())
+            return;
+
         sRandomPlayerbotMgr.TofuTeleportForLevel(bot);
+    }
     else
         sRandomPlayerbotMgr.RandomTeleportForLevel(bot);
     return;
