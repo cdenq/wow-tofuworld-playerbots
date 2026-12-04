@@ -714,6 +714,10 @@ uint32 BuyVendorRecipes(Player* bot, Creature* vendorNpc)
         if (!vendorItem || vendorItem->ExtendedCost != 0)
             continue;
 
+        // Tofu: limited stock is left for players (the recipe is learned here without taking one from the vendor).
+        if (vendorItem->maxcount != 0)
+            continue;
+
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(vendorItem->item);
         if (!proto || proto->Class != ITEM_CLASS_RECIPE || !proto->RequiredSkill ||
             !bot->HasSkill(proto->RequiredSkill))
@@ -721,6 +725,16 @@ uint32 BuyVendorRecipes(Player* bot, Creature* vendorNpc)
 
         if (bot->GetSkillValue(proto->RequiredSkill) < proto->RequiredSkillRank ||
             bot->GetLevel() < proto->RequiredLevel)
+            continue;
+
+        // Tofu: the reputation the vendor would ask for (as Player::BuyItemFromVendorSlot), and the item's race and
+        // class masks (-1 has every bit set; 0 is taken as no restriction).
+        if (proto->RequiredReputationFaction &&
+            uint32(bot->GetReputationRank(proto->RequiredReputationFaction)) < proto->RequiredReputationRank)
+            continue;
+
+        if ((proto->AllowableRace && !(proto->AllowableRace & bot->getRaceMask())) ||
+            (proto->AllowableClass && !(proto->AllowableClass & bot->getClassMask())))
             continue;
 
         // A recipe item teaches through its second spell (the first is the generic "learning" cast).
