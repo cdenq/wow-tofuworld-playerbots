@@ -7,6 +7,7 @@
 #include "RacialsStrategy.h"
 
 #include "Playerbots.h"
+#include "SpellHistory.h"
 #include "Spell.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
@@ -125,7 +126,7 @@ bool TofuArcaneTorrentInterruptTrigger::IsActive()
 
     uint32 const spellId = AI_VALUE2(uint32, "spell id", "arcane torrent");
     SpellInfo const* torrent = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
-    if (!torrent || bot->HasSpellCooldown(spellId))
+    if (!torrent || bot->GetSpellHistory()->HasCooldown(spellId))
         return false;
 
     float radius = 8.0f;  // stock Arcane Torrent silence radius

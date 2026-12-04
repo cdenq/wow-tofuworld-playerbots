@@ -9,6 +9,7 @@
 #include "CreatureAI.h"
 #include "EncounterHelpers.h"
 #include "Playerbots.h"
+#include "SpellHistory.h"
 #include <vector>
 
 using namespace BlackTempleHelpers;
@@ -734,46 +735,46 @@ bool TeronGorefiendControlAndDestroyShadowyConstructsAction::Execute(Event /*eve
         // including the GCD. The ordering, including repeating some spells, is the product of testing
         // to try to keep the bot from breaking chains with volley, which tends to happen when volley
         // is cast before chains (maybe due to projectile travel time?)
-        if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS)) &&
+        if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS)) &&
             priorityTarget->GetHealthPct() == 100.0f)
         {
             spirit->CastSpell(
                 priorityTarget, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), 0, 15000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), 0, Milliseconds(15000));
             return true;
         }
-        else if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE)))
+        else if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE)))
         {
             spirit->CastSpell(
                 priorityTarget, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), 0, 1000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), 0, Milliseconds(1000));
             return true;
         }
-        else if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS)))
+        else if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS)))
         {
             spirit->CastSpell(
                 priorityTarget, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), 0, 15000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS), 0, Milliseconds(15000));
             return true;
         }
-        else if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE)))
+        else if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE)))
         {
             spirit->CastSpell
                 (priorityTarget, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), 0, 1000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_LANCE), 0, Milliseconds(1000));
             return true;
         }
-        else if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_VOLLEY)) &&
+        else if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_VOLLEY)) &&
                  !priorityTarget->HasAura(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_CHAINS)))
         {
             spirit->CastSpell
                 (priorityTarget, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_VOLLEY), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_VOLLEY), 0, 15000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_VOLLEY), 0, Milliseconds(15000));
             return true;
         }
     }
@@ -792,12 +793,12 @@ bool TeronGorefiendControlAndDestroyShadowyConstructsAction::Execute(Event /*eve
             spirit->GetMotionMaster()->MovePoint(0, moveX, moveY, spirit->GetPositionZ());
             return true;
         }
-        else if (!spirit->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_STRIKE)))
+        else if (!spirit->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_STRIKE)))
         {
             spirit->CastSpell(
                 gorefiend, static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_STRIKE), true);
-            spirit->AddSpellCooldown(
-                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_STRIKE), 0, 1000);
+            spirit->GetSpellHistory()->AddCooldown(
+                static_cast<uint32>(BlackTempleSpells::SPELL_SPIRIT_STRIKE), 0, Milliseconds(1000));
             return true;
         }
     }
@@ -2131,7 +2132,7 @@ bool IllidanStormrageIsolateBotWithParasiteAction::InfectedBotMoveFromGroup(
 bool IllidanStormrageIsolateBotWithParasiteAction::FreezeTrapShadowfiend(
     Player* bot, Unit*, Position const& target)
 {
-    if (bot->HasSpellCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_FROST_TRAP)))
+    if (bot->GetSpellHistory()->HasCooldown(static_cast<uint32>(BlackTempleSpells::SPELL_FROST_TRAP)))
         return false;
 
     Player* infected = GetBotWithParasiticShadowfiend(bot);
