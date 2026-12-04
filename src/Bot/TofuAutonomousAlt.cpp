@@ -258,6 +258,21 @@ AmmoVendorSpawn const* FindAmmoVendor(Player* bot, uint32 ammoSubClass, uint32 b
     return best;
 }
 
+// Tofu: see UpdateRestock.
+struct TripWriteBack
+{
+    ObjectGuid::LowType guid;
+    TripState& state;
+
+    ~TripWriteBack()
+    {
+        std::lock_guard lock(g_TripMutex);
+        auto itr = g_Trips.find(guid);
+        if (itr != g_Trips.end())
+            itr->second = state;
+    }
+};
+
 void StartCooldown(TripState& state, uint32 now, uint32 cooldown)
 {
     state.phase = TripPhase::None;
@@ -662,8 +677,15 @@ bool UpdateRestock(PlayerbotAI* botAI)
     ObjectGuid::LowType const guid = bot->GetGUID().GetCounter();
     uint32 const now = getMSTime();
 
-    std::lock_guard lock(g_TripMutex);
-    TripState& state = g_Trips[guid];
+    // Tofu: work on a copy with g_TripMutex released (the vendor search, the first-call vendor cache build, and the
+    // creature search below would otherwise block every other bot's trip check). TripWriteBack stores the copy again
+    // on every way out, unless ClearBotState removed the entry meanwhile.
+    TripState state;
+    {
+        std::lock_guard lock(g_TripMutex);
+        state = g_Trips[guid];
+    }
+    TripWriteBack const writeBack{guid, state};
 
     // While a real player leads it, the player decides where it goes.
     if (!settings.restock || botAI->HasGameClientMaster())

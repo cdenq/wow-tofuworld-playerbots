@@ -63,6 +63,10 @@ Unit* GrindTargetValue::FindTargetForGrinding(uint32 assistCount)
                                      ? static_cast<int32>(TofuAutonomousAlt::GetSettings().hardcoreMaxLevelsAbove)
                                      : 4;
 
+    // Tofu: what a Self Crafted alt's goal needs, looked up once here (0 for every other bot) so the per-candidate
+    // factor below takes no lock.
+    uint32 const grindNeeds = TofuAutonomousAlt::GrindPreferenceNeeds(bot);
+
     float distance = 0;
     Unit* result = nullptr;
     std::unordered_map<uint32, bool> needForQuestMap;
@@ -142,7 +146,7 @@ Unit* GrindTargetValue::FindTargetForGrinding(uint32 assistCount)
                 if (!member || !member->IsAlive())
                     continue;
 
-                float d = member->GetDistance(unit) * TofuAutonomousAlt::GrindPreferenceFactor(bot, unit);
+                float d = member->GetDistance(unit) * TofuAutonomousAlt::GrindPreferenceFactor(bot, unit, grindNeeds);
                 if (!result || d < distance)
                 {
                     distance = d;
@@ -153,7 +157,8 @@ Unit* GrindTargetValue::FindTargetForGrinding(uint32 assistCount)
         else
         {
             // Tofu: Self Crafted alts favour skinnable beasts or humanoids when their goal needs leather or cloth.
-            float newdistance = bot->GetDistance(unit) * TofuAutonomousAlt::GrindPreferenceFactor(bot, unit);
+            float newdistance =
+                bot->GetDistance(unit) * TofuAutonomousAlt::GrindPreferenceFactor(bot, unit, grindNeeds);
             if (!result || (newdistance < distance))
             {
                 distance = newdistance;

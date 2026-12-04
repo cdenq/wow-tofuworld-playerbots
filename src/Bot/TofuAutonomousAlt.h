@@ -206,6 +206,11 @@ std::string DescribeSelfCrafted(Player* bot);
 // Grind steering: below 1.0 makes the creature look nearer to GrindTargetValue (skinnable beasts when the goal needs
 // leather, humanoids when it needs cloth). 1.0 for everyone else.
 float GrindPreferenceFactor(Player* bot, Unit* unit);
+// The same in two steps, for a loop over many candidates: the goal's needs once (0 for a bot that is not Self
+// Crafted or whose goal needs no leather or cloth; this is the only step that takes a lock), then the factor per
+// candidate.
+uint32 GrindPreferenceNeeds(Player* bot);
+float GrindPreferenceFactor(Player* bot, Unit* unit, uint32 needs);
 // New rpg steering: the status the goal wants from idle (RPG_DO_GATHER for ore, RPG_GO_GRIND for leather or cloth),
 // or -1 for no preference.
 int32 PreferredRpgStatus(PlayerbotAI* botAI);

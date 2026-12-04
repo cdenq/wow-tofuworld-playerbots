@@ -454,16 +454,19 @@ void RefreshGoal(PlayerbotAI* botAI, Player* bot, CraftState& state)
     if (!found)
     {
         // Prefer a skill-up whose reagents are already in the bags, else the first one with a source.
-        std::stable_sort(skillUps.begin(), skillUps.end(),
-                         [&](Recipe const* a, Recipe const* b)
-                         {
-                             CraftState sa, sb;
-                             std::vector<uint32> ca, cb;
-                             bool const ra = ResolveNeeds(bot, recipes, *a, 1, 0, sa, ca) && !sa.needs;
-                             bool const rb = ResolveNeeds(bot, recipes, *b, 1, 0, sb, cb) && !sb.needs;
-                             return ra && !rb;
-                         });
+        // Tofu: the sort key (ready in the bags) is worked out once per recipe, not twice per comparison.
+        std::vector<std::pair<bool, Recipe const*>> keyed;
+        keyed.reserve(skillUps.size());
         for (Recipe const* recipe : skillUps)
+        {
+            CraftState trial;
+            std::vector<uint32> trialChain;
+            keyed.emplace_back(ResolveNeeds(bot, recipes, *recipe, 1, 0, trial, trialChain) && !trial.needs, recipe);
+        }
+
+        std::stable_sort(keyed.begin(), keyed.end(),
+                         [](auto const& a, auto const& b) { return a.first && !b.first; });
+        for (auto const& [ready, recipe] : keyed)
             if ((found = tryGoal(*recipe, false)))
                 break;
     }
@@ -859,16 +862,36 @@ bool UpdateCrafting(PlayerbotAI* botAI, bool atStation)
     if (learn)
         LearnProfessions(bot);
 
+    // Tofu: the goal search (item usage per gear recipe, reagent chains) runs on a copy outside g_CraftMutex, which
+    // every bot's grind and restock checks take. The new goal is swapped in only if the entry still exists.
     uint32 goalSpell = 0;
+    bool refresh = false;
+    CraftState fresh;
     {
         std::lock_guard lock(g_CraftMutex);
         CraftState& state = StateFor(guid);
         if (!state.nextGoalRefresh || getMSTimeDiff(state.nextGoalRefresh, now) >= GOAL_REFRESH_MS)
         {
-            RefreshGoal(botAI, bot, state);
-            state.nextGoalRefresh = now ? now : 1;
+            refresh = true;
+            fresh = state;
         }
-        goalSpell = state.goalSpell;
+        else
+            goalSpell = state.goalSpell;
+    }
+
+    if (refresh)
+    {
+        RefreshGoal(botAI, bot, fresh);
+
+        std::lock_guard lock(g_CraftMutex);
+        auto itr = g_Craft.find(guid);
+        if (itr == g_Craft.end())
+            return false;  // cleared meanwhile (logout, or the character was disabled)
+
+        fresh.nextLearn = itr->second.nextLearn;
+        fresh.nextGoalRefresh = now ? now : 1;
+        itr->second = std::move(fresh);
+        goalSpell = itr->second.goalSpell;
     }
 
     // Enchanters break down gear they cannot wear.
@@ -1080,16 +1103,28 @@ std::string DescribeSelfCrafted(Player* bot)
 float GrindPreferenceFactor(Player* bot, Unit* unit)
 {
     Creature* creature = unit ? unit->ToCreature() : nullptr;
-    if (!creature || !IsSelfCrafted(bot))
+    if (!creature)
         return 1.0f;
 
-    uint32 needs = 0;
-    {
-        std::lock_guard lock(g_CraftMutex);
-        auto itr = g_Craft.find(bot->GetGUID().GetCounter());
-        if (itr != g_Craft.end())
-            needs = itr->second.needs;
-    }
+    return GrindPreferenceFactor(bot, unit, GrindPreferenceNeeds(bot));
+}
+
+// Tofu: the locked part of the grind steering, taken once per target search instead of once per candidate.
+uint32 GrindPreferenceNeeds(Player* bot)
+{
+    if (!IsSelfCrafted(bot))
+        return 0;
+
+    std::lock_guard lock(g_CraftMutex);
+    auto itr = g_Craft.find(bot->GetGUID().GetCounter());
+    return itr != g_Craft.end() ? itr->second.needs & (NEED_LEATHER | NEED_CLOTH) : 0;
+}
+
+float GrindPreferenceFactor(Player* bot, Unit* unit, uint32 needs)
+{
+    Creature* creature = unit ? unit->ToCreature() : nullptr;
+    if (!creature || !bot || !needs)
+        return 1.0f;
 
     CreatureTemplate const* creatureTemplate = creature->GetCreatureTemplate();
     if (!creatureTemplate)

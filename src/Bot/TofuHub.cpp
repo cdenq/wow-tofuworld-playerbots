@@ -63,10 +63,29 @@ struct HubVisit
     size_t index = 0;
     uint32 stepSince = 0;
     uint32 lastCast = 0;
+    uint32 serial = 0;  // Tofu: tells one visit from the next (SetHubVisit), for the write-back in UpdateHubErrands
 };
 
 std::mutex g_VisitMutex;
 std::unordered_map<ObjectGuid::LowType, HubVisit> g_Visits;
+uint32 g_VisitSerial = 0;  // under g_VisitMutex
+
+// Tofu: UpdateHubErrands works on a copy of the visit with g_VisitMutex released (planning, selling, buying,
+// training, crafting, and moving all happen there, and the other bots' checks take that mutex). On every way out
+// this writes the copy back, unless the visit was ended or restarted meanwhile.
+struct VisitWriteBack
+{
+    ObjectGuid::LowType guid;
+    HubVisit& visit;
+
+    ~VisitWriteBack()
+    {
+        std::lock_guard lock(g_VisitMutex);
+        auto itr = g_Visits.find(guid);
+        if (itr != g_Visits.end() && itr->second.serial == visit.serial)
+            itr->second = std::move(visit);
+    }
+};
 
 constexpr float ERRAND_REACH = 4.0f;
 constexpr uint32 STATION_IDLE_DONE_MS = 4 * IN_MILLISECONDS;
@@ -365,6 +384,7 @@ void SetHubVisit(ObjectGuid::LowType guid, bool active)
     visit = HubVisit();
     visit.active = true;
     visit.stepSince = getMSTime();
+    visit.serial = ++g_VisitSerial;  // Tofu
 }
 
 bool IsHubVisitActive(ObjectGuid::LowType guid)
@@ -392,12 +412,18 @@ bool UpdateHubErrands(PlayerbotAI* botAI, std::function<bool(WorldObject*)> cons
         return false;  // not arrived yet (the module's teleport is in flight)
 
     uint32 const now = getMSTime();
-    std::lock_guard lock(g_VisitMutex);
-    auto itr = g_Visits.find(bot->GetGUID().GetCounter());
-    if (itr == g_Visits.end() || !itr->second.active || itr->second.done)
-        return false;
+    // Tofu: copy the visit out and release the mutex; VisitWriteBack stores the copy again when this returns.
+    HubVisit visit;
+    {
+        std::lock_guard lock(g_VisitMutex);
+        auto itr = g_Visits.find(bot->GetGUID().GetCounter());
+        if (itr == g_Visits.end() || !itr->second.active || itr->second.done)
+            return false;
 
-    HubVisit& visit = itr->second;
+        visit = itr->second;
+    }
+    VisitWriteBack const writeBack{bot->GetGUID().GetCounter(), visit};
+
     if (!visit.planned)
     {
         PlanErrands(bot, visit);
@@ -406,7 +432,7 @@ bool UpdateHubErrands(PlayerbotAI* botAI, std::function<bool(WorldObject*)> cons
 
     while (visit.index < visit.errands.size())
     {
-        Errand const& errand = visit.errands[visit.index];
+        Errand const errand = visit.errands[visit.index];
         WorldObject* target = errand.kind == ErrandKind::Station
                                   ? static_cast<WorldObject*>(botAI->GetGameObject(errand.target))
                                   : static_cast<WorldObject*>(botAI->GetCreature(errand.target));
