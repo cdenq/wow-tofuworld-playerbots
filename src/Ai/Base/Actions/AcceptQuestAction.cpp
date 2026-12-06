@@ -152,6 +152,14 @@ bool AcceptQuestShareAction::Execute(Event event)
 
     // The player who shared it (the master for the old master-packet path).
     Player* master = ObjectAccessor::FindPlayer(bot->GetDivider());
+
+    // Tofu: shares come from real players only; another bot sharing (any bot type) is refused.
+    if (master && !IsRealPlayer(master))
+    {
+        bot->SetDivider(ObjectGuid::Empty);
+        return false;
+    }
+
     if (!master)
         master = GetMaster();
 
