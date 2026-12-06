@@ -378,6 +378,17 @@ ItemUsage UsageAsCrafted(PlayerbotAI* botAI, uint32 itemId)
     return usage;
 }
 
+// True when the bot carries the item outside its equipment slots (crafted, not yet equipped).
+bool HasUnwornCopy(Player* bot, uint32 itemId)
+{
+    uint32 worn = 0;
+    for (uint8 slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
+        if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+            if (item->GetEntry() == itemId)
+                worn += item->GetCount();
+    return bot->GetItemCount(itemId) > worn;
+}
+
 void RefreshGoal(PlayerbotAI* botAI, Player* bot, CraftState& state)
 {
     state.goalSpell = 0;
@@ -413,7 +424,8 @@ void RefreshGoal(PlayerbotAI* botAI, Player* bot, CraftState& state)
             continue;
 
         if ((proto->Class == ITEM_CLASS_WEAPON || proto->Class == ITEM_CLASS_ARMOR) &&
-            proto->InventoryType != INVTYPE_NON_EQUIP && proto->RequiredLevel <= bot->GetLevel())
+            proto->InventoryType != INVTYPE_NON_EQUIP && proto->RequiredLevel <= bot->GetLevel() &&
+            !HasUnwornCopy(bot, itemId))  // Tofu: a copy already waits in the bags to be equipped: not again
         {
             ItemUsage const usage = UsageAsCrafted(botAI, itemId);
             if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE)
