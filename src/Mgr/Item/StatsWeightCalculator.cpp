@@ -70,13 +70,14 @@ StatsWeightCalculator::StatsWeightCalculator(Player* player) : player_(player)
     cls = player->getClass();
     lvl = player->GetLevel();
     tab = AiFactory::GetPlayerSpecTab(player);
-    // Tofu: a paladin without talent points (below level 10) is read as Holy; it levels as Retribution, so weigh gear
-    // (two-handers, strength) that way.
-    if (cls == CLASS_PALADIN && lvl < 10)
-        tab = PALADIN_TAB_RETRIBUTION;
+    // Tofu: a paladin below level 10 has no talents, which GetPlayerSpecTab reads as Retribution; one that heals (heal
+    // strategy) is weighed as Holy.
+    bool const lowLevelHealPaladin = cls == CLASS_PALADIN && lvl < 10 && type_ == CollectorType::SPELL_HEAL;
+    if (lowLevelHealPaladin)
+        tab = PALADIN_TAB_HOLY;
     collector_ = std::make_unique<StatsCollector>(type_, cls, lvl);
     // By talent spec, like the weights in GenerateBasicWeights(); type_ follows the strategies
-    healSpec_ = PlayerbotAI::IsHeal(player, true);
+    healSpec_ = lowLevelHealPaladin || PlayerbotAI::IsHeal(player, true);
     casterSpec_ = !healSpec_ && PlayerbotAI::IsCaster(player, true);
 
     if (cls == CLASS_DEATH_KNIGHT && tab == DEATH_KNIGHT_TAB_UNHOLY)
