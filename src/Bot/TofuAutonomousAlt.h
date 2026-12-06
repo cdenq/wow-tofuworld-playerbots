@@ -189,6 +189,9 @@ bool UpdateCrafting(PlayerbotAI* botAI, bool atStation);
 
 // True when a craft that needs a station (forge, anvil) has all its reagents in the bags.
 bool HasPendingStationCraft(Player* bot);
+// The spell focus ids (SpellFocusObject.dbc) the bot's known recipes need, each once: the focus of single-ore
+// smelting recipes first, so bars are made before the crafts that use them.
+std::vector<uint32> StationFocuses(Player* bot);
 // The primary profession a tradeskill trainer NPC teaches (0 = not a profession trainer).
 uint32 TrainerProfessionSkill(Creature* creature);
 // True when a known primary profession is at its skill cap and a trainer would teach the next rank now.

@@ -1080,6 +1080,34 @@ bool HasPendingStationCraft(Player* bot)
     return itr != g_Craft.end() && itr->second.stationReady;
 }
 
+std::vector<uint32> StationFocuses(Player* bot)
+{
+    std::vector<uint32> smelting;
+    std::vector<uint32> other;
+    if (!IsSelfCrafted(bot))
+        return smelting;
+
+    for (auto const& [itemId, recipe] : KnownRecipes(bot))
+    {
+        uint32 const focus = recipe.info->RequiresSpellFocus;
+        if (!focus)
+            continue;
+
+        ItemTemplate const* reagent =
+            recipe.info->Reagent[0] > 0 ? sObjectMgr->GetItemTemplate(recipe.info->Reagent[0]) : nullptr;
+        bool const isSmelting = reagent && reagent->Class == ITEM_CLASS_TRADE_GOODS &&
+                                reagent->SubClass == ITEM_SUBCLASS_METAL_STONE && recipe.info->Reagent[1] <= 0;
+        std::vector<uint32>& list = isSmelting ? smelting : other;
+        if (std::find(list.begin(), list.end(), focus) == list.end())
+            list.push_back(focus);
+    }
+
+    for (uint32 focus : other)
+        if (std::find(smelting.begin(), smelting.end(), focus) == smelting.end())
+            smelting.push_back(focus);
+    return smelting;
+}
+
 bool IsMissingTool(Player* bot)
 {
     if (!IsSelfCrafted(bot))

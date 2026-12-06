@@ -213,14 +213,20 @@ void PlanErrands(Player* bot, HubVisit& visit)
         Acore::GameObjectListSearcher<InRange> goSearcher(bot, objects, check);
         Cell::VisitObjects(bot, goSearcher, hub.radius);
 
-        GameObject* forge = nullptr;
-        for (GameObject* go : objects)
-            if (go->GetGOInfo()->type == GAMEOBJECT_TYPE_SPELL_FOCUS && go->GetGOInfo()->spellFocus.focusId == 3 &&
-                (!forge || bot->GetExactDist(go) < bot->GetExactDist(forge)))
-                forge = go;
+        // Tofu: one station errand per spell focus its recipes need (forge, anvil, ...), at the nearest object with
+        // that focus, so anvil crafts run even when the anvil is out of reach of the forge.
+        for (uint32 focus : StationFocuses(bot))
+        {
+            GameObject* station = nullptr;
+            for (GameObject* go : objects)
+                if (go->GetGOInfo()->type == GAMEOBJECT_TYPE_SPELL_FOCUS &&
+                    go->GetGOInfo()->spellFocus.focusId == focus &&
+                    (!station || bot->GetExactDist(go) < bot->GetExactDist(station)))
+                    station = go;
 
-        if (forge)
-            visit.errands.push_back({ErrandKind::Station, forge->GetGUID()});
+            if (station)
+                visit.errands.push_back({ErrandKind::Station, station->GetGUID()});
+        }
     }
 
     LOG_DEBUG("playerbots", "TofuAutonomousAlt: {} planned {} hub errand(s)", bot->GetName(), visit.errands.size());
