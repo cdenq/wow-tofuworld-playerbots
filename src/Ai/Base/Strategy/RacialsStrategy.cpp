@@ -134,7 +134,8 @@ bool TofuArcaneTorrentInterruptTrigger::IsActive()
         if (effect.ApplyAuraName == SPELL_AURA_MOD_SILENCE && effect.HasRadius())
             radius = effect.CalcRadius(bot);
 
-    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "possible targets"))
+    // Tofu: only enemies already in the fight (attacking the bot or its group), not every possible target nearby.
+    for (ObjectGuid const& guid : AI_VALUE(GuidVector, "attackers"))
     {
         Unit* enemy = botAI->GetUnit(guid);
         if (!enemy || !enemy->IsAlive() || bot->GetDistance(enemy) > radius)
