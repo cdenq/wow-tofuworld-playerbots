@@ -681,6 +681,9 @@ protected:
     PlayerbotSecurity security;
     std::map<std::string, time_t> whispers;
     std::pair<ChatMsg, time_t> currentChat;
+    // Tofu: chat type and time of the last command this bot handled (TofuBotChannel: whisper answers stay whispers).
+    uint32 tofuCommandType = 0;
+    time_t tofuCommandTime = 0;
     static std::set<std::string> unsecuredCommands;
     bool allowActive[MAX_ACTIVITY_TYPE];
     time_t allowActiveCheckTimer[MAX_ACTIVITY_TYPE];

@@ -5,6 +5,7 @@
  */
 
 #include "PlayerbotAI.h"
+#include "TofuBotChannel.h"
 #include "TofuAutonomousAlt.h"
 #include "AiFactory.h"
 #include "BudgetValues.h"
@@ -682,6 +683,10 @@ void PlayerbotAI::HandleCommands()
             it = chatCommands.erase(it);
             continue;
         }
+
+        // Tofu: remember how this command reached the bot (TofuBotChannel: whisper answers stay whispers).
+        tofuCommandType = it->GetType();
+        tofuCommandTime = time(nullptr);
 
         if (!helper.ParseChatCommand(command, owner) && it->GetType() == CHAT_MSG_WHISPER)
         {
@@ -3194,6 +3199,12 @@ bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLe
         ChatMsg type = CHAT_MSG_WHISPER;
         if (currentChat.second - time(nullptr) >= 1)
             type = currentChat.first;
+
+        // Tofu: a module may carry the message elsewhere (mod-tofubots-adjustments' Playerbots channel).
+        bool const answeringWhisper =
+            tofuCommandType == CHAT_MSG_WHISPER && time(nullptr) - tofuCommandTime <= 2;
+        if (type != CHAT_MSG_ADDON && TofuBotChannel::Tell(bot, master, text, answeringWhisper))
+            return true;
 
         WorldPacket data;
         ChatHandler::BuildChatPacket(data, type == CHAT_MSG_ADDON ? CHAT_MSG_PARTY : type,

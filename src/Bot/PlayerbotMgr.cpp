@@ -5,6 +5,7 @@
  */
 
 #include "PlayerbotMgr.h"
+#include "TofuBotChannel.h"
 #include "PlayerbotsDatabase.h"
 #include "BroadcastHelper.h"
 #include "ChannelMgr.h"
@@ -1816,6 +1817,10 @@ void PlayerbotMgr::CheckTellErrors(uint32 /*elapsed*/)
         }
 
         out << "|cfff00000: " << text;
+
+        // Tofu: a module may carry the line elsewhere (mod-tofubots-adjustments' Playerbots channel).
+        if (TofuBotChannel::Notice(master, out.str()))
+            continue;
 
         ChatHandler(master->GetSession()).PSendSysMessage(out.str().c_str());
     }
