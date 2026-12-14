@@ -91,7 +91,12 @@ ItemUsage ItemUsageValue::Calculate()
     {
         std::string const foodType = GetConsumableType(proto, bot->GetPower(POWER_MANA));
 
-        if (!foodType.empty() && bot->CanUseItem(proto) == EQUIP_ERR_OK)
+        // Tofu: under the food cheat an autonomous alt never eats or drinks from its bags, so it neither buys nor
+        // keeps food and drink.
+        bool const cheatedFood = (foodType == "food" || foodType == "drink") && botAI->HasCheat(BotCheatMask::food) &&
+                                 TofuAutonomousAlt::IsActive(bot);
+
+        if (!foodType.empty() && !cheatedFood && bot->CanUseItem(proto) == EQUIP_ERR_OK)
         {
             float stacks = BetterStacks(proto, foodType);
             if (stacks < 2)
