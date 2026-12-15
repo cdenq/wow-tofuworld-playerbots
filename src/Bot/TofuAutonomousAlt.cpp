@@ -50,6 +50,11 @@ std::mutex g_FleeMutex;
 std::unordered_map<ObjectGuid::LowType, uint32> g_LastFlee;
 constexpr uint32 FLEE_ONGOING_MS = 5 * IN_MILLISECONDS;
 
+// Last time (getMSTime) an autonomous alt answered a stranger's whisper, keyed by (bot << 32 | sender).
+std::mutex g_WhisperMutex;
+std::unordered_map<uint64, uint32> g_WhisperReplyAt;
+constexpr size_t WHISPER_PRUNE_SIZE = 256;
+
 // Parties and the quest-giver relay.
 std::unordered_map<ObjectGuid::LowType, uint32> g_PartyOf;
 std::unordered_map<uint32, uint32> g_PartyRosterSize;
@@ -414,6 +419,63 @@ bool CanControl(Player* bot, Player* from)
         return true;
 
     return false;
+}
+
+bool HandleStrangerWhisper(Player* bot, Player* from)
+{
+    if (!bot || !from || bot == from || !IsRealPlayer(from) || !IsActive(bot))
+        return false;
+
+    Settings const settings = GetSettings();
+    if (!settings.whisperEnable)
+        return false;
+
+    // Grouped with a real player (its master, owner or not) it is an altbot and takes whispers as one.
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (!botAI)
+        return false;
+    Player* master = botAI->GetMaster();
+    if (master && master != bot && IsRealPlayer(master))
+        return false;
+
+    if (CanControl(bot, from))
+        return false;
+
+    uint32 const now = getMSTime();
+    uint64 const key = (uint64(bot->GetGUID().GetCounter()) << 32) | uint64(from->GetGUID().GetCounter());
+    bool reply = true;
+    {
+        std::lock_guard lock(g_WhisperMutex);
+        if (g_WhisperReplyAt.size() > WHISPER_PRUNE_SIZE)
+        {
+            for (auto itr = g_WhisperReplyAt.begin(); itr != g_WhisperReplyAt.end();)
+            {
+                if (getMSTimeDiff(itr->second, now) >= settings.whisperCooldownMs)
+                    itr = g_WhisperReplyAt.erase(itr);
+                else
+                    ++itr;
+            }
+        }
+
+        auto itr = g_WhisperReplyAt.find(key);
+        if (itr != g_WhisperReplyAt.end() && getMSTimeDiff(itr->second, now) < settings.whisperCooldownMs)
+            reply = false;
+        else
+            g_WhisperReplyAt[key] = now;
+    }
+
+    if (reply && !settings.whisperMessage.empty())
+        bot->Whisper(settings.whisperMessage, LANG_UNIVERSAL, from);
+
+    return true;
+}
+
+bool CanInvite(Player* bot, Player* inviter)
+{
+    if (CanControl(bot, inviter))
+        return true;
+
+    return inviter && IsRealPlayer(inviter) && GetSettings().inviteAnyPlayer;
 }
 
 void SetPartyMember(ObjectGuid::LowType guid, uint32 partyId)

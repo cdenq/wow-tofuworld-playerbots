@@ -55,6 +55,12 @@ struct Settings
     // Multibox: a real player's own altbots in his group (mod-autonomous-altbots Multibox.*).
     bool multiboxEnable = false;
     bool multiboxTraining = true;          // pay for class spells at level-up and whisper when short of gold
+
+    // Strangers (mod-autonomous-altbots Whisper.* and Invite.AnyPlayer).
+    bool whisperEnable = false; // answer whispers from people who may not control it with whisperMessage
+    std::string whisperMessage; // the reply; empty = swallow the whisper without answering
+    uint32 whisperCooldownMs = 10000; // at most one reply per bot and sender in this time
+    bool inviteAnyPlayer = false; // accept a group invite from any real player, not only one who may control it
 };
 
 // The guild hub: a place with class and profession trainers, a forge and an anvil, and a vendor that buys and repairs.
@@ -115,6 +121,12 @@ bool IsFleeing(ObjectGuid::LowType guid);
 // True when `from` may take control of this autonomous alt: a GM, a character on the same account, a member of the
 // same guild (if Playerbots.AllowGuildBots), or a linked account (if Playerbots.AllowTrustedAccountBots).
 bool CanControl(Player* bot, Player* from);
+
+// Whisper hook (playerbots OnPlayerCanUseChat, before HandleCommand). True when this whisper is handled here and must not reach the bot's command handler: Settings::whisperEnable, the bot IsActive and in autonomous mode (no real player as master), and the sender is a real player (game client, not a bot or selfbot) who may not control it. The bot whispers Settings::whisperMessage back, at most once per Settings::whisperCooldownMs per sender.
+bool HandleStrangerWhisper(Player* bot, Player* from);
+
+// True when this autonomous alt may join a group the inviter leads: CanControl, or Settings::inviteAnyPlayer and the inviter is a real player. The inviter then becomes its master (an altbot until it leaves that group).
+bool CanInvite(Player* bot, Player* inviter);
 
 // Parties, written by mod-autonomous-altbots. A party id of 0 means none. The roster size counts every member,
 // online or not.

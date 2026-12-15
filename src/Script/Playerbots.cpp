@@ -29,6 +29,7 @@
 #include "ScriptMgr.h"
 #include "ServerScript.h"
 #include "SessionScript.h"
+#include "TofuAutonomousAlt.h"
 #include "WorldScript.h"
 #include "cmath"
 
@@ -275,6 +276,10 @@ public:
         {
             return true;
         }
+
+        // Tofu: an autonomous alt answers a person who may not control it with a fixed line and takes no command.
+        if (TofuAutonomousAlt::HandleStrangerWhisper(receiver, player))
+            return true;
 
         botAI->HandleCommand(type, msg, player);
 

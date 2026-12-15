@@ -23,11 +23,12 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
     if (!inviter)
         return false;
 
-    // Tofu: an autonomous alt only joins a real player who may control it (owner's account, guild, link, or a GM).
+    // Tofu: an autonomous alt joins a real player who may control it (owner's account, guild, link, or a GM), or any real player with AutonomousAltBots.Invite.AnyPlayer (TofuAutonomousAlt::CanInvite); the security check is not used for it, because a stranger of the other faction gets no invite level there.
     bool const autonomousAlt = TofuAutonomousAlt::IsActive(bot);
+    bool const allowed = autonomousAlt ? TofuAutonomousAlt::CanInvite(bot, inviter)
+                                       : botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter);
 
-    if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter) ||
-        (autonomousAlt && !TofuAutonomousAlt::CanControl(bot, inviter)))
+    if (!allowed)
     {
         WorldPacket data(SMSG_GROUP_DECLINE, 10);
         data << bot->GetName();
