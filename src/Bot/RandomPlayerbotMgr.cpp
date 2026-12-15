@@ -1996,12 +1996,28 @@ void RandomPlayerbotMgr::InitArenaTeams()
 void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot) { RandomTeleportForLevelImpl(bot, false); }
 
 // Tofu: autonomous alts never take the city branch, which also moves the hearthstone (SetHomebind).
-void RandomPlayerbotMgr::TofuTeleportForLevel(Player* bot) { RandomTeleportForLevelImpl(bot, true); }
+void RandomPlayerbotMgr::TofuTeleportForLevel(Player* bot, uint32 avoidZoneId)
+{
+    RandomTeleportForLevelImpl(bot, true, avoidZoneId);
+}
 
-void RandomPlayerbotMgr::RandomTeleportForLevelImpl(Player* bot, bool skipCities)
+void RandomPlayerbotMgr::RandomTeleportForLevelImpl(Player* bot, bool skipCities, uint32 avoidZoneId)
 {
     if (bot->InBattleground())
         return;
+
+    // Tofu: drop the destinations in avoidZoneId (the zone an autonomous alt just finished), unless none would be left.
+    auto const avoidZone = [&](std::vector<WorldLocation>& locations)
+    {
+        if (!avoidZoneId || locations.empty())
+            return;
+        std::vector<WorldLocation> kept;
+        for (WorldLocation const& loc : locations)
+            if (sMapMgr->GetZoneId(PHASEMASK_NORMAL, loc) != avoidZoneId)
+                kept.push_back(loc);
+        if (!kept.empty())
+            locations = std::move(kept);
+    };
 
     // One weighted roll across the three destination classes, so each config value is an exact
     // share of the roll (they are peers, not nested gates):
@@ -2023,6 +2039,7 @@ void RandomPlayerbotMgr::RandomTeleportForLevelImpl(Player* bot, bool skipCities
             qlocs = std::move(playerZoneLocs);
         }
 
+        avoidZone(qlocs);
         if (!qlocs.empty())
         {
             LOG_DEBUG("playerbots", "Random teleporting bot {} to a quest giver ({} candidates)",
@@ -2051,6 +2068,7 @@ void RandomPlayerbotMgr::RandomTeleportForLevelImpl(Player* bot, bool skipCities
             locs = std::move(playerZoneLocs);
     }
 
+    avoidZone(locs);
     if (!locs.empty())
     {
         RandomTeleport(bot, locs, false);

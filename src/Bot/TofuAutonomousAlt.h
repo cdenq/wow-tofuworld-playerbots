@@ -71,6 +71,7 @@ struct HubSettings
     uint32 sellRepairEntry = 0;    // creature entry that buys and repairs (Kreemo)
     uint32 ammoVendorEntry = 0;    // npc_vendor list sold through sellRepairEntry for ammo (0 = its own list)
     uint32 errandStuckMs = 20000;  // a bot that has not reached an errand NPC after this long steps next to it
+    uint32 reagentMin = 0;         // a class reagent the hub vendor sells, below this count, calls for a trip (0 = off)
 };
 
 // Restock needs, as bits (GetRestockNeeds).
@@ -82,7 +83,8 @@ enum RestockNeed : uint32
     RESTOCK_AMMO = 0x04,        // a hunter below the ammo threshold
     RESTOCK_TOOLS = 0x08,       // Self Crafted: a profession tool is missing
     RESTOCK_STATION = 0x10,     // Self Crafted: a craft that needs a forge or anvil is ready (mats in bags)
-    RESTOCK_TRAINING = 0x20     // a profession rank or class spell is waiting at a trainer and affordable
+    RESTOCK_TRAINING = 0x20,    // a profession rank or class spell is waiting at a trainer and affordable
+    RESTOCK_REAGENTS = 0x40     // a reagent of a known class spell, sold by the hub vendor, is below reagentMin
 };
 
 // Registry, written by mod-autonomous-altbots.
@@ -233,6 +235,10 @@ HubSettings GetHubSettings();
 
 // What a trip to the hub would fix now (RestockNeed bits). World thread.
 uint32 GetRestockNeeds(Player* bot);
+
+// True when the hub sells ammo (HubSettings enable and ammoVendorEntry): autonomous alts then restock ammo only at the
+// hub, never on a walk to a world ammo vendor (UpdateRestock).
+bool HubSellsAmmo();
 
 // Hub visit state per character, written by the module: active from the teleport in until the teleport back.
 void SetHubVisit(ObjectGuid::LowType guid, bool active);

@@ -113,7 +113,10 @@ void AutoMaintenanceOnLevelupAction::LearnSpells(std::ostringstream* out)
             botAI->TellMaster("I need " + ChatHelper::formatMoney(shortfall) + " more to train my new spells.");
     }
 
-    if (sPlayerbotAIConfig.AutoLearnQuestSpells && (sRandomPlayerbotMgr.IsRandomBot(bot) || autonomousAlt))
+    // Tofu: quest spells for every autonomous alt, also when its class spells wait for the hub trainer
+    // (AutonomousAltBots.LevelUp.LearnTrainerSpells = 0).
+    if (sPlayerbotAIConfig.AutoLearnQuestSpells &&
+        (sRandomPlayerbotMgr.IsRandomBot(bot) || TofuAutonomousAlt::IsActive(bot)))
         LearnQuestSpells(out);
 }
 

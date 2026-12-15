@@ -3,9 +3,10 @@
  * See TofuAutonomousAlt.h.
  *
  * The module decides when a party or a solo alt goes home (GetRestockNeeds) and teleports it to the hub. There each
- * bot walks its own errand list: the vendor that buys and repairs (and sells ammo), its class trainer, the trainer of
- * each profession it has, and, for Self Crafted alts, the forge and anvil. The module teleports it back when every
- * member is done or the time cap is reached.
+ * bot walks its own errand list: the vendor that buys and repairs (and sells ammo and class reagents), its class
+ * trainer (where it pays for its class spells), the trainer of each profession it has, and, for Self Crafted alts, the
+ * forge and anvil. When every member is done or the time cap is reached, the module teleports it back, or on to a new
+ * zone after a level trip.
  *
  * Released under the GNU GPL v2 license, like the rest of mod-playerbots.
  */
@@ -19,6 +20,7 @@
 #include "CellImpl.h"
 #include "Creature.h"
 #include "CreatureData.h"
+#include "DBCStores.h"
 #include "GameObject.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -28,6 +30,8 @@
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
 #include "Trainer.h"
@@ -146,6 +150,35 @@ float LowestDurabilityPercent(Player* bot)
         lowest = std::min(lowest, 100.0f * item->GetUInt32Value(ITEM_FIELD_DURABILITY) / maxDurability);
     }
     return lowest;
+}
+
+// Tofu: a reagent of an active class spell that the hub vendor (sellRepairEntry's own list) sells, carried below
+// reagentMin. The vendor errand's generic buy fills such reagents up to a stack.
+bool NeedsHubReagents(Player* bot, HubSettings const& hub)
+{
+    if (!hub.reagentMin || !hub.sellRepairEntry)
+        return false;
+
+    VendorItemData const* items = sObjectMgr->GetNpcVendorItemList(hub.sellRepairEntry);
+    ChrClassesEntry const* classEntry = sChrClassesStore.LookupEntry(bot->getClass());
+    if (!items || items->Empty() || !classEntry)
+        return false;
+
+    for (auto const& [spellId, spell] : bot->GetSpellMap())
+    {
+        if (!spell || spell->State == PLAYERSPELL_REMOVED || !spell->Active || !spell->IsInSpec(bot->GetActiveSpec()))
+            continue;
+
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+        if (!info || info->IsPassive() || info->SpellFamilyName != classEntry->spellfamily)
+            continue;
+
+        for (int32 reagent : info->Reagent)
+            if (reagent > 0 && items->FindItemCostPair(static_cast<uint32>(reagent), 0) &&
+                bot->GetItemCount(static_cast<uint32>(reagent)) < hub.reagentMin)
+                return true;
+    }
+    return false;
 }
 
 void PlanErrands(Player* bot, HubVisit& visit)
@@ -358,6 +391,7 @@ uint32 GetRestockNeeds(Player* bot)
         return RESTOCK_NONE;
 
     Settings const settings = GetSettings();
+    HubSettings const hub = GetHubSettings();
     uint32 needs = RESTOCK_NONE;
 
     if (BagFillPercent(bot) >= settings.restockBagPct)
@@ -365,8 +399,10 @@ uint32 GetRestockNeeds(Player* bot)
     if (LowestDurabilityPercent(bot) < settings.restockDurabilityPct)
         needs |= RESTOCK_DURABILITY;
     // Only when the hub sells ammo; otherwise the ammo trip to a world vendor (UpdateRestock) handles it.
-    if (GetHubSettings().ammoVendorEntry && NeedsAmmoRestock(bot))
+    if (hub.ammoVendorEntry && NeedsAmmoRestock(bot))
         needs |= RESTOCK_AMMO;
+    if (NeedsHubReagents(bot, hub))
+        needs |= RESTOCK_REAGENTS;
     if (IsMissingTool(bot))
         needs |= RESTOCK_TOOLS;
     if (HasPendingStationCraft(bot))
@@ -375,6 +411,12 @@ uint32 GetRestockNeeds(Player* bot)
         needs |= RESTOCK_TRAINING;
 
     return needs;
+}
+
+bool HubSellsAmmo()
+{
+    HubSettings const hub = GetHubSettings();
+    return hub.enable && hub.ammoVendorEntry;
 }
 
 void SetHubVisit(ObjectGuid::LowType guid, bool active)

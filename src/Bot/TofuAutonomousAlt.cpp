@@ -687,8 +687,9 @@ bool UpdateRestock(PlayerbotAI* botAI)
     }
     TripWriteBack const writeBack{guid, state};
 
-    // While a real player leads it, the player decides where it goes.
-    if (!settings.restock || botAI->HasGameClientMaster())
+    // While a real player leads it, the player decides where it goes. When the hub sells ammo, the hub trip restocks it
+    // (GetRestockNeeds), so no walk to a world vendor.
+    if (!settings.restock || botAI->HasGameClientMaster() || HubSellsAmmo())
     {
         if (state.phase != TripPhase::None)
             StartCooldown(state, now, COOLDOWN_AFTER_TRIP_MS);
