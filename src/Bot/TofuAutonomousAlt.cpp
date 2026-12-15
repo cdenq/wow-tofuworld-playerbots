@@ -806,6 +806,7 @@ void ClearBotState(ObjectGuid::LowType guid)
     SetHubVisit(guid, false);
     SetLfgRoles(guid, 0);
     SetDungeonBusy(guid, false);
+    SetHunting(guid, false);
 }
 
 bool IsMultiboxAlt(Player* bot)

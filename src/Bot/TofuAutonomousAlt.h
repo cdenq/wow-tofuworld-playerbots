@@ -277,6 +277,49 @@ void MarkDungeonClearStarted(ObjectGuid leader);
 void ReportDungeonClearEnded(Player* tank, bool allCleared);
 // The module reads the result once per group.
 bool ConsumeDungeonClearResult(ObjectGuid::LowType groupLow, bool& allCleared);
+
+// ---- Gankers (TofuGank.cpp) ----
+
+// A ganker is an autonomous alt with the gank role: while hunting it hunts PvP-flagged enemy players instead of
+// questing. Written by the module (AutonomousAltBots.Gank.*).
+struct GankSettings
+{
+    bool enable = false;
+    uint32 maxLevelsBelow = 15;          // a normal victim is 0 to this many levels below the ganker
+    uint32 hardcoreMaxLevelsAbove = 3;   // a Hardcore victim: the ganker at most this many levels above it
+    uint32 hardcoreMaxLevelsBelow = 2;   // and at most this many levels below it
+    uint32 victimCooldownMs = 600000;    // no ganker targets a victim this long after a ganker killed it
+    float huntRange = 300.0f;            // victims are looked for within this many yards, on the ganker's map
+    float fleeHealthPct = 30.0f;         // below this, with two or more enemy players on it, the ganker runs
+};
+
+void SetGankSettings(GankSettings const& settings);
+GankSettings GetGankSettings();
+
+// Role and hunt state, written by the module (world thread).
+void SetGanker(ObjectGuid::LowType guid, bool ganker);
+void SetHunting(ObjectGuid::LowType guid, bool hunting);
+// True when gankers are on, IsActive(bot), and the character has the gank role.
+bool IsGanker(Player* bot);
+// True when IsGanker(bot) and the module has it on a hunt (not falling back to questing).
+bool IsHunting(Player* bot);
+
+// Characters in the world whose Hardcore challenge is active (every character but random and addclass bots), replaced
+// by the module at each check while a ganker is out.
+void ReplaceHardcorePlayers(std::vector<ObjectGuid::LowType> const& guids);
+bool IsHardcorePlayer(ObjectGuid::LowType guid);
+
+// Kill cooldown, shared by every ganker. RecordGankKill runs on map threads (OnPlayerPVPKill).
+void RecordGankKill(ObjectGuid::LowType victim);
+bool IsOnGankCooldown(ObjectGuid::LowType victim);
+
+// The victim rule. With `sameMapOnly`, the victim must also be on the ganker's map within huntRange (the hunt);
+// without, any open-world victim counts (the module choosing a hunting ground on the world thread).
+// Hardcore victims must be real players (a game client, a selfbot included); a Hardcore bot is never a victim.
+bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly);
+
+// The best victim on the ganker's map within huntRange: real players before bots, then the nearest. Map thread.
+Player* FindGankVictim(Player* ganker);
 }  // namespace TofuAutonomousAlt
 
 #endif

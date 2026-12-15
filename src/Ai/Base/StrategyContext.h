@@ -12,6 +12,7 @@
 #include "TofuHardcoreStrategy.h"
 #include "TofuCraftStrategy.h"
 #include "TofuPartyStrategy.h"
+#include "TofuGankStrategy.h"
 #include "BattlegroundStrategy.h"
 #include "CastTimeStrategy.h"
 #include "ChatCommandHandlerStrategy.h"
@@ -92,6 +93,7 @@ public:
         creators["tofu party"] = &StrategyContext::tofu_party;
         creators["tofu self crafted"] = &StrategyContext::tofu_self_crafted;
         creators["tofu hub"] = &StrategyContext::tofu_hub;
+        creators["tofu gank"] = &StrategyContext::tofu_gank;
         creators["return"] = &StrategyContext::_return;
         creators["lfg"] = &StrategyContext::lfg;
         creators["custom"] = &StrategyContext::custom;
@@ -175,6 +177,7 @@ private:
     static Strategy* tofu_party(PlayerbotAI* botAI) { return new TofuPartyStrategy(botAI); }
     static Strategy* tofu_self_crafted(PlayerbotAI* botAI) { return new TofuSelfCraftedStrategy(botAI); }
     static Strategy* tofu_hub(PlayerbotAI* botAI) { return new TofuHubStrategy(botAI); }
+    static Strategy* tofu_gank(PlayerbotAI* botAI) { return new TofuGankStrategy(botAI); }
     static Strategy* _return(PlayerbotAI* botAI) { return new ReturnStrategy(botAI); }
     static Strategy* lfg(PlayerbotAI* botAI) { return new LfgStrategy(botAI); }
     static Strategy* custom(PlayerbotAI* botAI) { return new CustomStrategy(botAI); }

@@ -1,0 +1,229 @@
+/*
+ * This file is part of the mod-playerbots module for AzerothCore. See AUTHORS file for Copyright
+ * information; released under GNU GPL v2 license, redistribute/modify under version 2 of the License,
+ * or (at your option) any later version.
+ */
+
+// Tofu Worldview: gankers for mod-autonomous-altbots (see TofuAutonomousAlt.h, Gankers).
+
+#include <mutex>
+#include <shared_mutex>
+#include <unordered_map>
+#include <unordered_set>
+
+#include "DBCStores.h"
+#include "Group.h"
+#include "Map.h"
+#include "Player.h"
+#include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
+#include "Playerbots.h"
+#include "Timer.h"
+#include "TofuAutonomousAlt.h"
+
+namespace TofuAutonomousAlt
+{
+namespace
+{
+std::shared_mutex g_GankMutex;
+GankSettings g_GankSettings;
+std::unordered_set<ObjectGuid::LowType> g_Gankers;
+std::unordered_set<ObjectGuid::LowType> g_Hunting;
+std::unordered_set<ObjectGuid::LowType> g_HardcorePlayers;
+
+std::mutex g_GankKillMutex;
+std::unordered_map<ObjectGuid::LowType, uint32> g_GankKilledAt;  // victim -> getMSTime() of the kill
+
+constexpr uint32 OPEN_WORLD_MAPS[] = {0, 1, 530, 571};  // Eastern Kingdoms, Kalimdor, Outland, Northrend
+
+bool IsOpenWorldMapId(uint32 mapId)
+{
+    for (uint32 id : OPEN_WORLD_MAPS)
+        if (id == mapId)
+            return true;
+    return false;
+}
+
+bool AreaHasFlag(uint32 areaId, uint32 flag)
+{
+    AreaTableEntry const* area = sAreaTableStore.LookupEntry(areaId);
+    return area && (area->flags & flag);
+}
+
+// A game client drives the character (a selfbot is a real client with a PlayerbotAI).
+bool IsClientPlayer(Player* player) { return IsRealPlayer(player) || IsSelfBot(player); }
+}  // namespace
+
+void SetGankSettings(GankSettings const& settings)
+{
+    std::unique_lock lock(g_GankMutex);
+    g_GankSettings = settings;
+}
+
+GankSettings GetGankSettings()
+{
+    std::shared_lock lock(g_GankMutex);
+    return g_GankSettings;
+}
+
+void SetGanker(ObjectGuid::LowType guid, bool ganker)
+{
+    std::unique_lock lock(g_GankMutex);
+    if (ganker)
+        g_Gankers.insert(guid);
+    else
+    {
+        g_Gankers.erase(guid);
+        g_Hunting.erase(guid);
+    }
+}
+
+void SetHunting(ObjectGuid::LowType guid, bool hunting)
+{
+    std::unique_lock lock(g_GankMutex);
+    if (hunting)
+        g_Hunting.insert(guid);
+    else
+        g_Hunting.erase(guid);
+}
+
+bool IsGanker(Player* bot)
+{
+    if (!bot)
+        return false;
+
+    {
+        std::shared_lock lock(g_GankMutex);
+        if (!g_GankSettings.enable || !g_Gankers.contains(bot->GetGUID().GetCounter()))
+            return false;
+    }
+
+    return IsActive(bot);
+}
+
+bool IsHunting(Player* bot)
+{
+    if (!IsGanker(bot))
+        return false;
+
+    std::shared_lock lock(g_GankMutex);
+    return g_Hunting.contains(bot->GetGUID().GetCounter());
+}
+
+void ReplaceHardcorePlayers(std::vector<ObjectGuid::LowType> const& guids)
+{
+    std::unique_lock lock(g_GankMutex);
+    g_HardcorePlayers = std::unordered_set<ObjectGuid::LowType>(guids.begin(), guids.end());
+}
+
+bool IsHardcorePlayer(ObjectGuid::LowType guid)
+{
+    std::shared_lock lock(g_GankMutex);
+    return g_HardcorePlayers.contains(guid);
+}
+
+void RecordGankKill(ObjectGuid::LowType victim)
+{
+    std::lock_guard lock(g_GankKillMutex);
+    g_GankKilledAt[victim] = getMSTime();
+}
+
+bool IsOnGankCooldown(ObjectGuid::LowType victim)
+{
+    uint32 const cooldown = GetGankSettings().victimCooldownMs;
+
+    std::lock_guard lock(g_GankKillMutex);
+    auto itr = g_GankKilledAt.find(victim);
+    if (itr == g_GankKilledAt.end())
+        return false;
+
+    if (getMSTimeDiff(itr->second, getMSTime()) < cooldown)
+        return true;
+
+    g_GankKilledAt.erase(itr);
+    return false;
+}
+
+bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
+{
+    if (!ganker || !victim || ganker == victim || !victim->IsInWorld() || !victim->IsAlive())
+        return false;
+
+    if (victim->GetTeamId() == ganker->GetTeamId() || !victim->IsPvP() || victim->IsGameMaster())
+        return false;
+
+    if (victim->IsInFlight() || victim->InBattleground() || victim->InArena() || !IsOpenWorldMapId(victim->GetMapId()))
+        return false;
+
+    if (ganker->GetGroup() && victim->GetGroup() == ganker->GetGroup())
+        return false;
+
+    uint32 const zoneId = victim->GetZoneId();
+    uint32 const areaId = victim->GetAreaId();
+    if (sPlayerbotAIConfig.IsPvpProhibited(zoneId, areaId))
+        return false;
+
+    for (uint32 id : {zoneId, areaId})
+        if (AreaHasFlag(id, AREA_FLAG_CAPITAL) || AreaHasFlag(id, AREA_FLAG_SANCTUARY))
+            return false;
+
+    if (sameMapOnly)
+    {
+        if (victim->GetMapId() != ganker->GetMapId() || !ganker->IsWithinDist(victim, GetGankSettings().huntRange))
+            return false;
+
+        if (!ganker->IsValidAttackTarget(victim))
+            return false;
+    }
+
+    if (IsOnGankCooldown(victim->GetGUID().GetCounter()))
+        return false;
+
+    GankSettings const settings = GetGankSettings();
+    int32 const levelDiff = int32(ganker->GetLevel()) - int32(victim->GetLevel());  // above 0: the ganker is higher
+
+    bool const hardcore = IsHardcorePlayer(victim->GetGUID().GetCounter()) || IsHardcore(victim);
+    if (hardcore)
+    {
+        if (!IsClientPlayer(victim))
+            return false;
+
+        return levelDiff <= int32(settings.hardcoreMaxLevelsAbove) &&
+               levelDiff >= -int32(settings.hardcoreMaxLevelsBelow);
+    }
+
+    return levelDiff >= 0 && levelDiff <= int32(settings.maxLevelsBelow);
+}
+
+Player* FindGankVictim(Player* ganker)
+{
+    if (!ganker || !ganker->IsInWorld())
+        return nullptr;
+
+    Map* map = ganker->GetMap();
+    if (!map)
+        return nullptr;
+
+    Player* best = nullptr;
+    bool bestIsClient = false;
+    float bestDistance = 0.0f;
+
+    for (auto const& ref : map->GetPlayers())
+    {
+        Player* candidate = ref.GetSource();
+        if (!IsGankVictim(ganker, candidate, true))
+            continue;
+
+        bool const isClient = IsClientPlayer(candidate);
+        float const distance = ganker->GetDistance(candidate);
+        if (!best || (isClient && !bestIsClient) || (isClient == bestIsClient && distance < bestDistance))
+        {
+            best = candidate;
+            bestIsClient = isClient;
+            bestDistance = distance;
+        }
+    }
+
+    return best;
+}
+}  // namespace TofuAutonomousAlt

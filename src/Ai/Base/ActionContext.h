@@ -47,6 +47,7 @@
 #include "TofuHardcoreStrategy.h"
 #include "TofuCraftStrategy.h"
 #include "TofuPartyStrategy.h"
+#include "TofuGankStrategy.h"
 #include "NewRpgAction.h"
 #include "NewRpgDoGather.h"
 #include "NewRpgOutdoorPvP.h"
@@ -103,6 +104,7 @@ public:
         creators["tofu party quest giver"] = &ActionContext::tofu_party_quest_giver;
         creators["tofu craft"] = &ActionContext::tofu_craft;
         creators["tofu hub errand"] = &ActionContext::tofu_hub_errand;
+        creators["tofu gank hunt"] = &ActionContext::tofu_gank_hunt;
         creators["flee with pet"] = &ActionContext::flee_with_pet;
         creators["avoid aoe"] = &ActionContext::avoid_aoe;
         creators["wake on combat start"] = &ActionContext::wake_on_combat_start;
@@ -331,6 +333,7 @@ private:
     static Action* tofu_party_quest_giver(PlayerbotAI* botAI) { return new TofuPartyQuestGiverAction(botAI); }
     static Action* tofu_craft(PlayerbotAI* botAI) { return new TofuCraftAction(botAI); }
     static Action* tofu_hub_errand(PlayerbotAI* botAI) { return new TofuHubErrandAction(botAI); }
+    static Action* tofu_gank_hunt(PlayerbotAI* botAI) { return new TofuGankHuntAction(botAI); }
     static Action* flee_with_pet(PlayerbotAI* botAI) { return new FleeWithPetAction(botAI); }
     static Action* avoid_aoe(PlayerbotAI* botAI) { return new AvoidAoeAction(botAI); }
     static Action* wake_on_combat_start(PlayerbotAI* botAI) { return new WakeOnCombatStartAction(botAI); }
