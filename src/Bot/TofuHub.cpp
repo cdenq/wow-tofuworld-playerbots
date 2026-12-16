@@ -173,6 +173,10 @@ bool NeedsHubReagents(Player* bot, HubSettings const& hub)
         if (!info || info->IsPassive() || info->SpellFamilyName != classEntry->spellfamily)
             continue;
 
+        // Tofu: lower ranks the bot has outranked never call for a trip (Wild Berries once Gift of the Wild rank 4 is known).
+        if (IsSupersededRank(bot, info))
+            continue;
+
         for (int32 reagent : info->Reagent)
             if (reagent > 0 && items->FindItemCostPair(static_cast<uint32>(reagent), 0) &&
                 bot->GetItemCount(static_cast<uint32>(reagent)) < hub.reagentMin)

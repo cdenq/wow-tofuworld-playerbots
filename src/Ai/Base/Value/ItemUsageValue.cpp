@@ -1089,6 +1089,10 @@ std::vector<uint32> ItemUsageValue::SpellsUsingItem(uint32 itemId, Player* bot)
         if (bot->CanNoReagentCast(spellInfo))
             continue;
 
+        // Tofu: a class spell counts only at the highest rank the bot knows; ranks that stack with their ranks stay active in the spell map, so without this a druid kept and bought the reagents of every old Rebirth and Gift of the Wild rank.
+        if (spellInfo->SpellFamilyName != SPELLFAMILY_GENERIC && TofuAutonomousAlt::IsSupersededRank(bot, spellInfo))
+            continue;
+
         // Profession spells are generic-family; only their crafting spells (CREATE_ITEM) count.
         // Class spells (poisons, oils, water walking, ...) consume reagents without creating items.
         if (spellInfo->Effects[EFFECT_0].Effect != SPELL_EFFECT_CREATE_ITEM &&

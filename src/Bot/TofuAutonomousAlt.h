@@ -24,6 +24,7 @@ class Creature;
 class Player;
 class PlayerbotAI;
 class Quest;
+class SpellInfo;
 class Unit;
 class WorldObject;
 struct ItemTemplate;
@@ -104,6 +105,9 @@ void SetSettings(Settings const& settings);
 void SetKeptItems(std::vector<uint32> const& itemIds);
 bool IsKeptItem(uint32 itemId);
 Settings GetSettings();
+
+// True when the player knows a higher rank of this spell. The core keeps every rank of a spell that stacks with its ranks (Rebirth, Gift of the Wild) active, so reagent checks use this to count only the highest known rank.
+bool IsSupersededRank(Player* player, SpellInfo const* spellInfo);
 
 // True when this character is enrolled and is currently running as a playerbot (not driven by a game client).
 bool IsActive(Player* player);

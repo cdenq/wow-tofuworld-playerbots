@@ -24,6 +24,7 @@
 #include "QuestDef.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
+#include "SpellInfo.h"
 #include "Timer.h"
 #include "Trainer.h"
 #include "TravelMgr.h"
@@ -380,6 +381,18 @@ bool IsKeptItem(uint32 itemId)
 {
     std::shared_lock lock(g_RegistryMutex);
     return g_KeptItems.contains(itemId);
+}
+
+bool IsSupersededRank(Player* player, SpellInfo const* spellInfo)
+{
+    if (!player || !spellInfo)
+        return false;
+
+    for (SpellInfo const* next = spellInfo->GetNextRankSpell(); next; next = next->GetNextRankSpell())
+        if (player->HasSpell(next->Id))
+            return true;
+
+    return false;
 }
 
 Settings GetSettings()
