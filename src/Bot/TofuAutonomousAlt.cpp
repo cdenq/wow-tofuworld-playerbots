@@ -890,6 +890,37 @@ bool IsMultiboxAlt(Player* bot)
     return GetSettings().multiboxEnable && IsAltWithRealPlayer(bot);
 }
 
+bool LeavesQuestsToMultibox(Player* bot)
+{
+    Settings const settings = GetSettings();
+    return settings.multiboxEnable && settings.multiboxQuests && IsAltWithRealPlayer(bot);
+}
+
+std::vector<Player*> MultiboxAltsOf(Player* main)
+{
+    std::vector<Player*> alts;
+    Group* group = main ? main->GetGroup() : nullptr;
+    if (!group || !GetSettings().multiboxEnable)
+        return alts;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == main || !member->IsInWorld() || !member->GetSession())
+            continue;
+        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+        if (memberAI && memberAI->GetMaster() == main && IsAltWithRealPlayer(member))
+            alts.push_back(member);
+    }
+    return alts;
+}
+
+uint32 MultiboxAcceptFallbackMs()
+{
+    Settings const settings = GetSettings();
+    return settings.multiboxEnable && settings.multiboxQuests ? settings.multiboxAcceptFallbackMs : 0;
+}
+
 bool IsAltWithRealPlayer(Player* bot)
 {
     if (!bot)

@@ -56,6 +56,8 @@ struct Settings
     // Multibox: a real player's own altbots in his group (mod-autonomous-altbots Multibox.*).
     bool multiboxEnable = false;
     bool multiboxTraining = true;          // pay for class spells at level-up and whisper when short of gold
+    bool multiboxQuests = false;           // the module accepts, turns in, and abandons the player's quests for his alts
+    uint32 multiboxAcceptFallbackMs = 0;   // after the player accepts, alts still without the quest get it this late (0 = off)
 
     // Strangers (mod-autonomous-altbots Whisper.* and Invite.AnyPlayer).
     bool whisperEnable = false; // answer whispers from people who may not control it with whisperMessage
@@ -169,6 +171,19 @@ uint32 LearnClassTrainerSpells(Player* bot, uint32* shortfall = nullptr);
 
 // Multibox: a playerbot (not a random bot) whose master is a real player in the same group, with Multibox on.
 bool IsMultiboxAlt(Player* bot);
+
+// Multibox quests: true for a multibox alt while the module owns its quests (Multibox.Quests). The stock quest actions
+// then ignore the master's quest-giver packets (opening a giver, completing, accepting), so the module's turn-in at the
+// master's reward and its accept fallback are the only automatic ways such a bot takes or turns in a quest. Shares and
+// whisper commands still work.
+bool LeavesQuestsToMultibox(Player* bot);
+
+// The bots the module's multibox steps act on for this player: every playerbot in his party or raid, in world, whose
+// master he is and that passes IsMultiboxAlt. The quest tally of mod-tofubots-adjustments counts the same set.
+std::vector<Player*> MultiboxAltsOf(Player* main);
+
+// Multibox.AcceptFallbackSeconds in milliseconds, 0 when the accept fallback is off or Multibox.Quests is off.
+uint32 MultiboxAcceptFallbackMs();
 
 // A player's own bot (not a random bot) whose master is a real player in the same group. Such bots never drop quests
 // on their own (clean quest log, new rpg log organizing); they abandon only when the player abandons.

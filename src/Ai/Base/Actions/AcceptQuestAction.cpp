@@ -13,6 +13,7 @@
 #include "ObjectAccessor.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "TofuAutonomousAlt.h"
 
 namespace
 {
@@ -75,6 +76,12 @@ bool AcceptQuestAction::Execute(Event event)
         return false;
 
     Player* bot = botAI->GetBot();
+
+    // Tofu: the master's own accept packet; mod-autonomous-altbots gives a multibox alt the quest (Jamba share first,
+    // its accept fallback after).
+    if (!event.getPacket().empty() && TofuAutonomousAlt::LeavesQuestsToMultibox(bot))
+        return false;
+
     uint64_t guid = 0;
     uint32 quest = 0;
 

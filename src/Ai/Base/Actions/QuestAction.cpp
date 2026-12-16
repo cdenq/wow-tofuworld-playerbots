@@ -15,6 +15,7 @@
 #include "Playerbots.h"
 #include "ReputationMgr.h"
 #include "ServerFacade.h"
+#include "TofuAutonomousAlt.h"
 #include <algorithm>
 #include <sstream>
 
@@ -25,6 +26,11 @@ bool QuestAction::Execute(Event event)
 
     // Checks if the bot and botAI are valid
     if (!bot || !botAI)
+        return false;
+
+    // Tofu: a multibox alt's accepts and turn-ins follow its master's own quest events in mod-autonomous-altbots, not
+    // his quest-giver packets (which arrive when he only opens the giver, before he takes his reward).
+    if (!event.getPacket().empty() && TofuAutonomousAlt::LeavesQuestsToMultibox(bot))
         return false;
 
     // Sets guid based on bot or master target
