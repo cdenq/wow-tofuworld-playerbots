@@ -13,6 +13,7 @@
 #include "Playerbots.h"
 #include "QuestDef.h"
 #include "StatsWeightCalculator.h"
+#include "TofuQuestReward.h"
 #include "WorldPacket.h"
 
 bool TalkToQuestGiverAction::ProcessQuest(Quest const* quest, Object* questGiver)
@@ -173,35 +174,23 @@ void TalkToQuestGiverAction::RewardMultipleItem(Quest const* quest, Object* ques
     std::ostringstream outid;
     if (!botAI->IsAltBot() || sPlayerbotAIConfig.AutoPickReward == "yes")
     {
-        bestIds = BestRewards(quest);
-        if (!bestIds.empty())
+        // Tofu: the choice with the biggest spec-weighted gain over worn gear (any armor type the bot can use), else
+        // the one that sells for most; an upgrade is put on at once (TofuQuestReward).
+        bool upgrade = false;
+        uint32 const best = TofuQuestReward::Pick(bot, botAI, quest, upgrade);
+        ItemTemplate const* item = sObjectMgr->GetItemTemplate(quest->RewardChoiceItemId[best]);
+        if (!bot->CanRewardQuest(quest, best, false))
         {
-            StatsWeightCalculator calc(bot);
-            uint32 best = 0;
-            float bestScore = 0;
-            for (uint32 id : bestIds)
-            {
-                uint32 const itemId = quest->RewardChoiceItemId[id];
-                ItemTemplate const* rewardProto = sObjectMgr->GetItemTemplate(itemId);
-                uint8 rewardSlot = NULL_SLOT;
-                if (rewardProto)
-                    rewardSlot = botAI->FindEquipSlot(rewardProto, NULL_SLOT, true);
-                float score = calc.CalculateItem(itemId, 0, rewardSlot);
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = id;
-                }
-            }
-            ItemTemplate const* item = sObjectMgr->GetItemTemplate(quest->RewardChoiceItemId[best]);
-            bot->RewardQuest(quest, best, questGiver, true);
-            out << "Rewarded " << ChatHelper::FormatItem(item);
+            std::map<std::string, std::string> args;
+            args["%quest"] = chat->FormatQuest(quest);
+            args["%item"] = chat->FormatItem(item);
+            out << PlayerbotTextMgr::instance().GetBotText("quest_status_unable_to_complete", args);
+            return;
         }
-        else
-        {
-            out << "Unable to find suitable reward. Asking for help....";
-            AskToSelectReward(quest, out, true);
-        }
+        bot->RewardQuest(quest, best, questGiver, true);
+        out << "Rewarded " << ChatHelper::FormatItem(item);
+        if (upgrade && bot->GetQuestRewardStatus(quest->GetQuestId()))
+            TofuQuestReward::EquipPicked(botAI, quest, best);
     }
     else if (sPlayerbotAIConfig.AutoPickReward == "no")
     {

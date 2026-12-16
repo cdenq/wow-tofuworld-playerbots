@@ -16,6 +16,7 @@
 #include "NewRpgHelpers.h"
 #include "NewRpgInfo.h"
 #include "QuestLevelRules.h"
+#include "TofuQuestReward.h"
 #include "NewRpgStrategy.h"
 #include "Object.h"
 #include "ObjectAccessor.h"
@@ -451,9 +452,14 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, ObjectGuid guid)
     }
     else
     {
-        uint32 bestId = BestRewardIndex(quest);
+        // Tofu: the choice with the biggest spec-weighted gain over worn gear (any armor type the bot can use), else
+        // the one that sells for most; an upgrade is put on at once (TofuQuestReward).
+        bool upgrade = false;
+        uint32 bestId = TofuQuestReward::Pick(bot, botAI, quest, upgrade);
         p << bestId;
         bot->GetSession()->HandleQuestgiverChooseRewardOpcode(p);
+        if (upgrade && bot->GetQuestRewardStatus(questID))
+            TofuQuestReward::EquipPicked(botAI, quest, bestId);
     }
 
     return true;
@@ -461,45 +467,9 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, ObjectGuid guid)
 
 uint32 NewRpgBaseAction::BestRewardIndex(Quest const* quest)
 {
-    ItemIds returnIds;
-    ItemUsage bestUsage = ITEM_USAGE_NONE;
-    if (quest->GetRewChoiceItemsCount() <= 1)
-        return 0;
-    else
-    {
-        for (uint8 i = 0; i < quest->GetRewChoiceItemsCount(); ++i)
-        {
-            ItemUsage usage = AI_VALUE2(ItemUsage, "item usage", quest->RewardChoiceItemId[i]);
-            if (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE)
-                bestUsage = ITEM_USAGE_EQUIP;
-            else if (usage == ITEM_USAGE_BAD_EQUIP && bestUsage != ITEM_USAGE_EQUIP)
-                bestUsage = usage;
-            else if (usage != ITEM_USAGE_NONE && bestUsage == ITEM_USAGE_NONE)
-                bestUsage = usage;
-        }
-        StatsWeightCalculator calc(bot);
-        uint32 best = 0;
-        float bestScore = 0;
-        for (uint8 i = 0; i < quest->GetRewChoiceItemsCount(); ++i)
-        {
-            ItemUsage usage = AI_VALUE2(ItemUsage, "item usage", quest->RewardChoiceItemId[i]);
-            if (usage == bestUsage || usage == ITEM_USAGE_REPLACE)
-            {
-                uint32 const itemId = quest->RewardChoiceItemId[i];
-                ItemTemplate const* rewardProto = sObjectMgr->GetItemTemplate(itemId);
-                uint8 rewardSlot = NULL_SLOT;
-                if (rewardProto)
-                    rewardSlot = botAI->FindEquipSlot(rewardProto, NULL_SLOT, true);
-                float score = calc.CalculateItem(itemId, 0, rewardSlot);
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = i;
-                }
-            }
-        }
-        return best;
-    }
+    // Tofu: one picker for every turn-in path (TofuQuestReward).
+    bool upgrade = false;
+    return TofuQuestReward::Pick(bot, botAI, quest, upgrade);
 }
 
 bool NewRpgBaseAction::OrganizeQuestLog()
