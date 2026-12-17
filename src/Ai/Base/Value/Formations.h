@@ -38,6 +38,8 @@ protected:
     float GetFanAngle(uint32& slotCount);
     // Tofu: the radius of the fan for that many slots, so neighbours stay at least one spacing apart.
     float GetFanRadius(uint32 slotCount);
+    // Tofu: the master's followers in a fixed order: living group members on the bot's map other than the master, in group order; without a group, the master's bots.
+    std::vector<Player*> GetFollowers();
 };
 
 class FollowFormation : public Formation
@@ -59,6 +61,10 @@ protected:
     // Tofu: the bot's slot in rows of at most perRow, centred on (cx, cy) across the master's facing. With masterGap the first row leaves the middle free for the master (bots at 1, 2, ... spacings to each side, perRow - 1 of them) and its overflow rows follow it. firstDepth and depthStep are in spacings, positive behind the master. Replaces MoveLine and MoveSingleLine, which are unused since.
     WorldLocation TofuRowLocation(std::vector<Player*> const& members, bool masterGap, uint32 perRow, float cx, float cy,
                                   float cz, float orientation, float spacing, float firstDepth, float depthStep);
+    // Tofu: the point side yards to the master's right (negative: left) and depth yards behind him (negative: in front), on his facing, corrected for collision.
+    WorldLocation TofuOffsetLocation(float side, float depth);
+    // Tofu: (lx, ly, lz) on the bot's map, pulled back to the master's side of any wall between them.
+    WorldLocation TofuCollide(float lx, float ly, float lz);
 };
 
 class MoveAheadFormation : public MoveFormation

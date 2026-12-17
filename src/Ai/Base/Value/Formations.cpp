@@ -5,7 +5,6 @@
  */
 
 #include "Formations.h"
-#include "Arrow.h"
 #include "Event.h"
 #include "Map.h"
 #include "Playerbots.h"
@@ -154,6 +153,32 @@ float Formation::GetFanRadius(uint32 slotCount)
     return std::max(spacing, spacing * slotCount / usable);
 }
 
+std::vector<Player*> Formation::GetFollowers()
+{
+    std::vector<Player*> followers;
+    Player* master = GetMaster();
+    if (Group* group = bot->GetGroup())
+    {
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!member || member == master || !member->IsAlive() || member->GetMapId() != bot->GetMapId())
+                continue;
+
+            followers.push_back(member);
+        }
+    }
+    else if (master)
+    {
+        PlayerbotMgr* masterBotMgr = GET_PLAYERBOT_MGR(master);
+        if (masterBotMgr && !GET_PLAYERBOT_AI(master))
+            for (auto it = masterBotMgr->GetPlayerBotsBegin(); it != masterBotMgr->GetPlayerBotsEnd(); ++it)
+                followers.push_back(it->second);
+    }
+
+    return followers;
+}
+
 WorldLocation MoveAheadFormation::GetLocation()
 {
     Player* master = GetMaster();
@@ -198,12 +223,115 @@ public:
     std::string const GetTargetName() override { return "group leader"; }
 };
 
-class QueueFormation : public FollowFormation
+class QueueFormation : public MoveAheadFormation
 {
 public:
-    QueueFormation(PlayerbotAI* botAI) : FollowFormation(botAI, "queue") {}
+    QueueFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "queue") {}
 
-    std::string const GetTargetName() override { return "line target"; }
+    // Tofu: single file straight behind the master, the n-th follower n spacings back; before, each bot followed the one ahead of it at FollowDistance and the stock full-circle follow angle, so the file curled.
+    WorldLocation GetLocationInternal() override
+    {
+        if (!GetMaster())
+            return Formation::NullLocation;
+
+        std::vector<Player*> followers = GetFollowers();
+        auto it = std::find(followers.begin(), followers.end(), bot);
+        if (it == followers.end())
+            return Formation::NullLocation;
+
+        float const index = static_cast<float>(std::distance(followers.begin(), it));
+        return TofuOffsetLocation(0.0f, (index + 1.0f) * GetSpacing());
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
+};
+
+// Tofu: a V with the master at its point: followers ordered tanks, melee, ranged, healers alternate left and right, the n-th pair n spacings back and n spacings out, so the line straight behind the master stays free. Replaces the stock role-row arrow (Arrow.cpp, removed; its rows are the ranks formation).
+class ArrowFormation : public MoveAheadFormation
+{
+public:
+    ArrowFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "arrow") {}
+
+    WorldLocation GetLocationInternal() override
+    {
+        if (!GetMaster())
+            return Formation::NullLocation;
+
+        std::vector<Player*> followers = GetFollowers();
+        std::stable_sort(followers.begin(), followers.end(),
+                         [](Player* a, Player* b) { return RoleOrder(a) < RoleOrder(b); });
+        auto it = std::find(followers.begin(), followers.end(), bot);
+        if (it == followers.end())
+            return Formation::NullLocation;
+
+        uint32 const index = std::distance(followers.begin(), it);
+        float const step = static_cast<float>(index / 2 + 1);
+        float const spacing = GetSpacing();
+        float const side = (index % 2 == 0 ? -1.0f : 1.0f) * step * spacing;
+        return TofuOffsetLocation(side, step * spacing);
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+
+private:
+    static uint32 RoleOrder(Player* player)
+    {
+        if (PlayerbotAI::IsTank(player))
+            return 0;
+        if (PlayerbotAI::IsHeal(player))
+            return 3;
+        if (PlayerbotAI::IsRanged(player))
+            return 2;
+        return 1;
+    }
+};
+
+// Tofu: rows by role: the tanks in the master's row with his spot free in the middle, then the melee one spacing behind, then the ranged and the healers; each row centred, at most five per row, overflow rows behind their own.
+class RanksFormation : public MoveAheadFormation
+{
+public:
+    RanksFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "ranks") {}
+
+    WorldLocation GetLocationInternal() override
+    {
+        Player* master = GetMaster();
+        if (!master)
+            return Formation::NullLocation;
+
+        std::vector<Player*> tanks;
+        std::vector<Player*> melee;
+        std::vector<Player*> back;
+        for (Player* member : GetFollowers())
+        {
+            if (PlayerbotAI::IsTank(member))
+                tanks.push_back(member);
+            else if (PlayerbotAI::IsHeal(member) || PlayerbotAI::IsRanged(member))
+                back.push_back(member);
+            else
+                melee.push_back(member);
+        }
+
+        uint32 constexpr PER_ROW = 5;
+        uint32 const tankOverflow = tanks.size() > PER_ROW - 1 ? tanks.size() - (PER_ROW - 1) : 0;
+        uint32 const tankRows = 1 + (tankOverflow + PER_ROW - 1) / PER_ROW;
+        uint32 const meleeRows = (melee.size() + PER_ROW - 1) / PER_ROW;
+        float const spacing = GetSpacing();
+        float const x = master->GetPositionX();
+        float const y = master->GetPositionY();
+        float const z = master->GetPositionZ();
+        float const o = master->GetOrientation();
+
+        if (std::find(tanks.begin(), tanks.end(), bot) != tanks.end())
+            return TofuRowLocation(tanks, true, PER_ROW, x, y, z, o, spacing, 0.0f, 1.0f);
+
+        if (std::find(melee.begin(), melee.end(), bot) != melee.end())
+            return TofuRowLocation(melee, false, PER_ROW, x, y, z, o, spacing, static_cast<float>(tankRows), 1.0f);
+
+        return TofuRowLocation(back, false, PER_ROW, x, y, z, o, spacing, static_cast<float>(tankRows + meleeRows),
+                               1.0f);
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
 };
 
 class NearFormation : public MoveAheadFormation
@@ -327,7 +455,7 @@ public:
         if (!ValidateTargetContext(master, bot, map))
             return Formation::NullLocation;
 
-        float range = 2.0f;
+        float range = GetSpacing();  // Tofu: melee at the formation spacing (was 2 yards, which stacked mounted bots)
         switch (bot->getClass())
         {
             case CLASS_HUNTER:
@@ -448,78 +576,37 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
-class FarFormation : public FollowFormation
+// Tofu: the near fan at four times the spacing; before, a bot within FarDistance of the master stayed where it was, so switching from near changed nothing.
+class FarFormation : public MoveAheadFormation
 {
 public:
-    FarFormation(PlayerbotAI* botAI) : FollowFormation(botAI, "far") {}
+    FarFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "far") {}
 
-    WorldLocation GetLocation() override
+    WorldLocation GetLocationInternal() override
     {
         Player* master = GetMaster();
         Map* map = nullptr;
         if (!ValidateTargetContext(master, bot, map))
             return Formation::NullLocation;
 
-        float range = sPlayerbotAIConfig.FarDistance;
-        float followRange = sPlayerbotAIConfig.FollowDistance;
-
-        if (ServerFacade::instance().GetDistance2d(bot, master) <= range)
-            return Formation::NullLocation;
-
-        float angleToBot = master->GetAngle(bot);
-        float followAngle = GetFollowAngle();
-
-        float x = master->GetPositionX() + cos(angleToBot) * range + cos(followAngle) * followRange;
-        float y = master->GetPositionY() + sin(angleToBot) * range + sin(followAngle) * followRange;
-        float z = master->GetPositionZ();
-
-        float ground = master->GetMapHeight(x, y, z + 30.0f);
-        if (ground <= INVALID_HEIGHT)
-        {
-            float minDist = 0.f;
-            float minX = 0.f, minY = 0.f;
-
-            for (float a = 0.0f; a <= 2 * M_PI; a += M_PI / 16.0f)
-            {
-                float tx = master->GetPositionX() + cos(a) * range + cos(followAngle) * followRange;
-                float ty = master->GetPositionY() + sin(a) * range + sin(followAngle) * followRange;
-
-                float dist = ServerFacade::instance().GetDistance2d(bot, tx, ty);
-                float tg = master->GetMapHeight(tx, ty, z + 30.0f);
-
-                if (tg > INVALID_HEIGHT && (!minDist || dist < minDist))
-                {
-                    minDist = dist;
-                    minX = tx;
-                    minY = ty;
-                }
-            }
-
-            if (!minDist)
-                return Formation::NullLocation;
-
-            float lz = z;
-            if (!map->CheckCollisionAndGetValidCoords(master, master->GetPositionX(), master->GetPositionY(),
-                                                      master->GetPositionZ(), minX, minY, lz))
-            {
-                lz = z + master->GetHoverHeight();
-                master->UpdateAllowedPositionZ(minX, minY, lz);
-            }
-
-            return WorldLocation(bot->GetMapId(), minX, minY, lz);
-        }
-
+        uint32 slots = 1;
+        float angle = GetFanAngle(slots);
+        float range = std::max(4.0f * GetSpacing(), GetFanRadius(slots));
+        float x = master->GetPositionX() + cos(angle) * range;
+        float y = master->GetPositionY() + sin(angle) * range;
+        float z = master->GetPositionZ() + master->GetHoverHeight();
         if (!map->CheckCollisionAndGetValidCoords(master, master->GetPositionX(), master->GetPositionY(),
                                                   master->GetPositionZ(), x, y, z))
         {
-            x = master->GetPositionX() + cos(angleToBot) * range + cos(followAngle) * followRange;
-            y = master->GetPositionY() + sin(angleToBot) * range + sin(followAngle) * followRange;
+            x = master->GetPositionX() + cos(angle) * range;
+            y = master->GetPositionY() + sin(angle) * range;
             z = master->GetPositionZ() + master->GetHoverHeight();
             master->UpdateAllowedPositionZ(x, y, z);
         }
-
-        return WorldLocation(bot->GetMapId(), x, y, z);
+        return WorldLocation(master->GetMapId(), x, y, z);
     }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
 };
 
 float Formation::GetFollowAngle()
@@ -609,7 +696,7 @@ float Formation::GetFollowAngle()
 }
 
 FormationValue::FormationValue(PlayerbotAI* botAI)
-    : ManualSetValue<Formation*>(botAI, new ChaosFormation(botAI), "formation")
+    : ManualSetValue<Formation*>(botAI, new LineFormation(botAI), "formation")  // Tofu: line is the default (was chaos)
 {
 }
 
@@ -640,7 +727,7 @@ bool FormationValue::Load(std::string const formation)
 
         value = new QueueFormation(botAI);
     }
-    else if (formation == "chaos" || formation == "default")
+    else if (formation == "chaos")
     {
         if (value)
             delete value;
@@ -654,7 +741,7 @@ bool FormationValue::Load(std::string const formation)
 
         value = new CircleFormation(botAI);
     }
-    else if (formation == "line")
+    else if (formation == "line" || formation == "default")  // Tofu: default is line
     {
         if (value)
             delete value;
@@ -674,6 +761,13 @@ bool FormationValue::Load(std::string const formation)
             delete value;
 
         value = new ArrowFormation(botAI);
+    }
+    else if (formation == "ranks")  // Tofu
+    {
+        if (value)
+            delete value;
+
+        value = new RanksFormation(botAI);
     }
     else if (formation == "near")
     {
@@ -723,7 +817,7 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff chaos (default), near, queue, circle, line, shield, arrow, melee, far");
+            "Please set to any of:|cffffffff line (default), near, far, queue, arrow, ranks, shield, circle, chaos, melee");
         return false;
     }
 
@@ -839,7 +933,25 @@ WorldLocation MoveFormation::TofuRowLocation(std::vector<Player*> const& members
     float lx = cx + std::cos(sideAngle) * side * spacing - std::cos(orientation) * depth * spacing;
     float ly = cy + std::sin(sideAngle) * side * spacing - std::sin(orientation) * depth * spacing;
     float lz = cz;
+    return TofuCollide(lx, ly, lz);
+}
 
+WorldLocation MoveFormation::TofuOffsetLocation(float side, float depth)
+{
+    Player* master = botAI->GetMaster();
+    if (!master)
+        return Formation::NullLocation;
+
+    float const orientation = master->GetOrientation();
+    float const sideAngle = orientation - static_cast<float>(M_PI) / 2.0f;
+    float lx = master->GetPositionX() + std::cos(sideAngle) * side - std::cos(orientation) * depth;
+    float ly = master->GetPositionY() + std::sin(sideAngle) * side - std::sin(orientation) * depth;
+    float lz = master->GetPositionZ();
+    return TofuCollide(lx, ly, lz);
+}
+
+WorldLocation MoveFormation::TofuCollide(float lx, float ly, float lz)
+{
     Player* master = botAI->GetMaster();
     Map* map = master ? master->GetMap() : nullptr;
     if (!master || !map || map != bot->GetMap() || !master->IsInWorld() || master->IsDuringRemoveFromWorld() ||
