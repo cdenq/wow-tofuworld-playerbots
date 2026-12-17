@@ -13,6 +13,7 @@
 #include "Playerbots.h"
 #include "QuestDef.h"
 #include "StatsWeightCalculator.h"
+#include "TofuAutonomousAlt.h"
 #include "TofuQuestReward.h"
 #include "WorldPacket.h"
 
@@ -238,6 +239,11 @@ void TalkToQuestGiverAction::AskToSelectReward(Quest const* quest, std::ostrings
 
 bool TurnInQueryQuestAction::Execute(Event event)
 {
+    // Tofu: the master's reward window (SMSG_QUESTGIVER_OFFER_REWARD, sent before he picks his reward) would turn a
+    // multibox alt in early; mod-autonomous-altbots turns it in at his reward.
+    if (TofuAutonomousAlt::LeavesQuestsToMultibox(bot))
+        return false;
+
     WorldPacket pakcet = event.getPacket();
     ObjectGuid guid;
     uint32 questId;
