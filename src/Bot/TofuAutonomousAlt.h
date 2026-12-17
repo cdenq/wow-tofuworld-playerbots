@@ -185,6 +185,19 @@ std::vector<Player*> MultiboxAltsOf(Player* main);
 // Multibox.AcceptFallbackSeconds in milliseconds, 0 when the accept fallback is off or Multibox.Quests is off.
 uint32 MultiboxAcceptFallbackMs();
 
+// Bot services: mod-autonomous-altbots registers its multibox vendor sale and guild bank deposit for one bot, so other
+// modules (mod-tofubots-adjustments fishing) apply the same rules. With no handler set, both return false and do
+// nothing. Sell: at this vendor (the bot must be able to interact with it), sells what the multibox vendor step sells
+// (no repair, no restock); `sold` counts the items, `money` the copper gained. Map thread of the bot.
+using SellJunkHandler = std::function<bool(Player* bot, Creature* vendor, uint32& sold, uint32& money)>;
+// Deposit: into the bot's own guild's bank (the bot must be able to interact with `bank`, a guild bank object), what
+// the multibox guild bank step deposits, into the same tabs, then its gold step; `deposited` and `failed` count items.
+// The bot says its own problems (no guild, tabs full). World thread only (guild bank changes are world-thread work).
+using GuildBankDepositHandler = std::function<bool(Player* bot, WorldObject* bank, uint32& deposited, uint32& failed)>;
+void SetBotServices(SellJunkHandler sell, GuildBankDepositHandler deposit);
+bool SellJunk(Player* bot, Creature* vendor, uint32& sold, uint32& money);
+bool DepositToGuildBank(Player* bot, WorldObject* bank, uint32& deposited, uint32& failed);
+
 // A player's own bot (not a random bot) whose master is a real player in the same group. Such bots never drop quests
 // on their own (clean quest log, new rpg log organizing); they abandon only when the player abandons.
 bool IsAltWithRealPlayer(Player* bot);

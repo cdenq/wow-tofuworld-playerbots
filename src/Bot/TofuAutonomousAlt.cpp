@@ -915,6 +915,34 @@ std::vector<Player*> MultiboxAltsOf(Player* main)
     return alts;
 }
 
+// Tofu: see SetBotServices in TofuAutonomousAlt.h. Set once at the module's startup, before any bot plays, and only
+// read afterwards.
+namespace
+{
+SellJunkHandler g_SellJunkHandler;
+GuildBankDepositHandler g_GuildBankDepositHandler;
+}  // namespace
+
+void SetBotServices(SellJunkHandler sell, GuildBankDepositHandler deposit)
+{
+    g_SellJunkHandler = std::move(sell);
+    g_GuildBankDepositHandler = std::move(deposit);
+}
+
+bool SellJunk(Player* bot, Creature* vendor, uint32& sold, uint32& money)
+{
+    sold = 0;
+    money = 0;
+    return g_SellJunkHandler && bot && vendor && g_SellJunkHandler(bot, vendor, sold, money);
+}
+
+bool DepositToGuildBank(Player* bot, WorldObject* bank, uint32& deposited, uint32& failed)
+{
+    deposited = 0;
+    failed = 0;
+    return g_GuildBankDepositHandler && bot && bank && g_GuildBankDepositHandler(bot, bank, deposited, failed);
+}
+
 uint32 MultiboxAcceptFallbackMs()
 {
     Settings const settings = GetSettings();
