@@ -118,6 +118,9 @@ bool PlayerbotAIConfig::Initialize()
     TooCloseDistance = sConfigMgr->GetOption<float>("Playerbots.TooCloseDistance", 5.0f);
     MeleeDistance = sConfigMgr->GetOption<float>("Playerbots.MeleeDistance", 0.75f);
     FollowDistance = sConfigMgr->GetOption<float>("Playerbots.FollowDistance", 1.5f);
+    // Tofu: formation spacing (0 uses FollowDistance) and its multiplier while mounted
+    FormationSpacing = std::max(0.0f, sConfigMgr->GetOption<float>("Playerbots.FormationSpacing", 0.0f));
+    FormationMountedScale = std::max(0.5f, sConfigMgr->GetOption<float>("Playerbots.FormationMountedScale", 1.0f));
     WhisperDistance = sConfigMgr->GetOption<float>("Playerbots.WhisperDistance", 6000.0f);
     ContactDistance = sConfigMgr->GetOption<float>("Playerbots.ContactDistance", 0.45f);
     AoeRadius = sConfigMgr->GetOption<float>("Playerbots.AoeRadius", 10.0f);

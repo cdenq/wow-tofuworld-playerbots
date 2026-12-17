@@ -9,6 +9,9 @@
 #include "Map.h"
 #include "PlayerbotAI.h"
 
+#include <algorithm>
+#include <cmath>
+
 WorldLocation ArrowFormation::GetLocationInternal()
 {
     if (!bot->GetGroup())
@@ -16,9 +19,10 @@ WorldLocation ArrowFormation::GetLocationInternal()
 
     Build();
 
-    uint32 tankLines = 1 + tanks.Size() / 6;
-    uint32 meleeLines = 1 + melee.Size() / 6;
-    uint32 rangedLines = 1 + ranged.Size() / 6;
+    // Tofu: lines of up to 6 rounded up (1 + Size() / 6 counted a full line of 6 as two)
+    uint32 tankLines = std::max<uint32>(1, (tanks.Size() + 5) / 6);
+    uint32 meleeLines = std::max<uint32>(1, (melee.Size() + 5) / 6);
+    uint32 rangedLines = std::max<uint32>(1, (ranged.Size() + 5) / 6);
     //@TODO Implement Healer Lines
     //uint32 healerLines = 1 + healers.Size() / 6;
     float offset = 0.f;
@@ -28,20 +32,23 @@ WorldLocation ArrowFormation::GetLocationInternal()
         return Formation::NullLocation;
 
     float orientation = master->GetOrientation();
-    MultiLineUnitPlacer placer(orientation);
+    // Tofu: spacing and the row gap follow the formation spacing and the mounted scale
+    float const spacing = GetSpacing();
+    float const rowGap = sPlayerbotAIConfig.TooCloseDistance / 2 * GetMountScale();
+    MultiLineUnitPlacer placer(orientation, spacing);
 
     tanks.PlaceUnits(&placer);
     tanks.Move(-cos(orientation) * offset, -sin(orientation) * offset);
 
-    offset += tankLines * sPlayerbotAIConfig.FollowDistance + sPlayerbotAIConfig.TooCloseDistance / 2;
+    offset += tankLines * spacing + rowGap;
     melee.PlaceUnits(&placer);
     melee.Move(-cos(orientation) * offset, -sin(orientation) * offset);
 
-    offset += meleeLines * sPlayerbotAIConfig.FollowDistance + sPlayerbotAIConfig.TooCloseDistance / 2;
+    offset += meleeLines * spacing + rowGap;
     ranged.PlaceUnits(&placer);
     ranged.Move(-cos(orientation) * offset, -sin(orientation) * offset);
 
-    offset += rangedLines * sPlayerbotAIConfig.FollowDistance;
+    offset += rangedLines * spacing;
     healers.PlaceUnits(&placer);
     healers.Move(-cos(orientation) * offset, -sin(orientation) * offset);
 
@@ -64,13 +71,45 @@ WorldLocation ArrowFormation::GetLocationInternal()
 
 void ArrowFormation::Build()
 {
-    if (built)
+    // Tofu: rebuild when the group roster changes (before, slots were built once, so later members got none)
+    uint64 const signature = RosterSignature();
+    if (built && signature == builtSignature)
         return;
+
+    tanks.Clear();
+    melee.Clear();
+    ranged.Clear();
+    healers.Clear();
+    masterUnit = nullptr;
+    botUnit = nullptr;
+    builtSignature = signature;
 
     FillSlotsExceptMaster();
     AddMasterToSlot();
 
     built = true;
+}
+
+uint64 ArrowFormation::RosterSignature()
+{
+    uint64 signature = 1469598103934665603ULL;
+    Group* group = bot->GetGroup();
+    if (!group)
+        return signature;
+
+    for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
+    {
+        Player* member = gref->GetSource();
+        if (!botAI->IsSafe(member))
+            continue;
+
+        signature = (signature ^ member->GetGUID().GetCounter()) * 1099511628211ULL;
+    }
+
+    if (Player* master = botAI->GetMaster())
+        signature = (signature ^ master->GetGUID().GetCounter()) * 1099511628211ULL;
+
+    return signature;
 }
 
 FormationSlot* ArrowFormation::FindSlot(Player* member)
@@ -138,21 +177,26 @@ void FormationSlot::PlaceUnits(UnitPlacer* placer)
 
 UnitPosition MultiLineUnitPlacer::Place(FormationUnit* unit, uint32 index, uint32 count)
 {
-    SingleLineUnitPlacer placer(orientation);
+    SingleLineUnitPlacer placer(orientation, spacing);
     if (count <= 6)
         return placer.Place(unit, index, count);
 
+    // Tofu: each extra line one spacing further back, the last line sized to what is left (before, every line stood at the same depth and the last was sized as 6)
     uint32 lineNo = index / 6;
     uint32 indexInLine = index % 6;
-    uint32 lineSize = std::max(count - lineNo * 6, uint32(6));
-    return placer.Place(unit, indexInLine, lineSize);
+    uint32 lineSize = std::min(count - lineNo * 6, uint32(6));
+    UnitPosition pos = placer.Place(unit, indexInLine, lineSize);
+    pos.x -= cos(orientation) * spacing * lineNo;
+    pos.y -= sin(orientation) * spacing * lineNo;
+    return pos;
 }
 
 UnitPosition SingleLineUnitPlacer::Place(FormationUnit* /*unit*/, uint32 index, uint32 count)
 {
     float angle = orientation - M_PI / 2.0f;
-    float x = cos(angle) * sPlayerbotAIConfig.FollowDistance * ((float)index - (float)count / 2);
-    float y = sin(angle) * sPlayerbotAIConfig.FollowDistance * ((float)index - (float)count / 2);
+    // Tofu: centred on the line ((count - 1) / 2; count / 2 shifted every line half a slot) at the formation spacing
+    float x = cos(angle) * spacing * ((float)index - ((float)count - 1.0f) / 2.0f);
+    float y = sin(angle) * spacing * ((float)index - ((float)count - 1.0f) / 2.0f);
     return UnitPosition(x, y);
 }
 
@@ -160,6 +204,14 @@ void FormationSlot::Move(float dx, float dy)
 {
     for (FormationUnit* unit : units)
         unit->SetLocation(unit->GetX() + dx, unit->GetY() + dy);
+}
+
+void FormationSlot::Clear()
+{
+    for (FormationUnit* unit : units)
+        delete unit;
+
+    units.clear();
 }
 
 FormationSlot::~FormationSlot()

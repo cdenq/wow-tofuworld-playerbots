@@ -66,6 +66,7 @@ public:
     void PlaceUnits(UnitPlacer* placer);
     void Move(float dx, float dy);
     uint32 Size() const { return units.size(); }
+    void Clear();  // Tofu: deletes the units, so the arrow can be rebuilt
 
 private:
     WorldLocation center;
@@ -75,34 +76,37 @@ private:
 class MultiLineUnitPlacer : public UnitPlacer
 {
 public:
-    MultiLineUnitPlacer(float orientation) : UnitPlacer(), orientation(orientation) {}
+    MultiLineUnitPlacer(float orientation, float spacing) : UnitPlacer(), orientation(orientation), spacing(spacing) {}
 
     UnitPosition Place(FormationUnit* unit, uint32 index, uint32 count) override;
 
 private:
     float orientation;
+    float spacing;  // Tofu: formation spacing instead of FollowDistance
 };
 
 class SingleLineUnitPlacer
 {
 public:
-    SingleLineUnitPlacer(float orientation) : orientation(orientation) {}
+    SingleLineUnitPlacer(float orientation, float spacing) : orientation(orientation), spacing(spacing) {}
 
     virtual UnitPosition Place(FormationUnit* unit, uint32 index, uint32 count);
 
 private:
     float orientation;
+    float spacing;  // Tofu: formation spacing instead of FollowDistance
 };
 
 class ArrowFormation : public MoveAheadFormation
 {
 public:
     ArrowFormation(PlayerbotAI* botAI)
-        : MoveAheadFormation(botAI, "arrow"), masterUnit(nullptr), botUnit(nullptr), built(false)
+        : MoveAheadFormation(botAI, "arrow"), masterUnit(nullptr), botUnit(nullptr), built(false), builtSignature(0)
     {
     }
 
     WorldLocation GetLocationInternal() override;
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 
 private:
     void Build();
@@ -118,6 +122,8 @@ private:
     FormationUnit* masterUnit;
     FormationUnit* botUnit;
     bool built;
+    uint64 builtSignature;  // Tofu: the group roster the slots were built for; a change rebuilds them
+    uint64 RosterSignature();  // Tofu
 };
 
 #endif

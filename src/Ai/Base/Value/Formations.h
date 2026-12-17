@@ -28,6 +28,16 @@ public:
 
 protected:
     float GetFollowAngle();
+
+    // Tofu: spacing (Playerbots.FormationSpacing, else FollowDistance) times the mounted scale while the master or the bot rides.
+    float GetSpacing();
+    float GetMountScale();
+    // Tofu: slot tolerance for the slotted formations: 0 while the bot is within three quarters of the spacing of its master, else half the spacing.
+    float GetSlotMaxDistance();
+    // Tofu: the bot's angle in the fan behind its master (absolute), and the number of slots in the fan.
+    float GetFanAngle(uint32& slotCount);
+    // Tofu: the radius of the fan for that many slots, so neighbours stay at least one spacing apart.
+    float GetFanRadius(uint32 slotCount);
 };
 
 class FollowFormation : public Formation
@@ -46,6 +56,9 @@ protected:
                            float range);
     WorldLocation MoveSingleLine(std::vector<Player*> line, float diff, float cx, float cy, float cz, float orientation,
                                  float range);
+    // Tofu: the bot's slot in rows of at most perRow, centred on (cx, cy) across the master's facing. With masterGap the first row leaves the middle free for the master (bots at 1, 2, ... spacings to each side, perRow - 1 of them) and its overflow rows follow it. firstDepth and depthStep are in spacings, positive behind the master. Replaces MoveLine and MoveSingleLine, which are unused since.
+    WorldLocation TofuRowLocation(std::vector<Player*> const& members, bool masterGap, uint32 perRow, float cx, float cy,
+                                  float cz, float orientation, float spacing, float firstDepth, float depthStep);
 };
 
 class MoveAheadFormation : public MoveFormation
