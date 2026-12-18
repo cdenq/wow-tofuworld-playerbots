@@ -236,11 +236,13 @@ bool SummonAction::Teleport(Player* summoner, Player* player, bool preserveAuras
                 if (!preserveAuras)
                     player->RemoveAurasWithInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED |
                                                           AURA_INTERRUPT_FLAG_CHANGE_MAP);
-                player->TeleportTo(mapId, x, y, z, 0);
+                // Tofu: the summoned player, its pet, and its guardian face the way the summoner faces (stock: 0, due east, and the pets the summoned player's old facing)
+                float const facing = summoner->GetOrientation();
+                player->TeleportTo(mapId, x, y, z, facing);
                 if (player->GetPet())
-                    player->GetPet()->NearTeleportTo(x, y, z, player->GetOrientation());
+                    player->GetPet()->NearTeleportTo(x, y, z, facing);
                 if (player->GetGuardianPet())
-                    player->GetGuardianPet()->NearTeleportTo(x, y, z, player->GetOrientation());
+                    player->GetGuardianPet()->NearTeleportTo(x, y, z, facing);
                 if (botAI->HasStrategy("stay", botAI->GetState()))
                 {
                     PositionMap& posMap = AI_VALUE(PositionMap&, "position");
