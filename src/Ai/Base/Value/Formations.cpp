@@ -527,7 +527,7 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
-// Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, one spacing apart, with no second row however many bots there are.
+// Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, with no second row however many bots there are; the gap between bots shrinks as the row grows so it stays as wide as a four-bot row (two spacings each side), down to 0.4 x spacing, after which the row grows again.
 class HorizontalLineFormation : public MoveAheadFormation
 {
 public:
@@ -541,11 +541,32 @@ public:
 
         std::vector<Player*> followers = GetFollowers();
         uint32 const perRow = static_cast<uint32>(followers.size()) + 1;
+        float const gap = GetGap(followers.size());
         return TofuRowLocation(followers, true, perRow, master->GetPositionX(), master->GetPositionY(),
-                               master->GetPositionZ(), master->GetOrientation(), GetSpacing(), 0.0f, 1.0f);
+                               master->GetPositionZ(), master->GetOrientation(), gap, 0.0f, 1.0f);
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+    // Tofu: half a gap of tolerance, and none while the bot is within half a gap of the master, so the close neighbours of a squeezed row hold still instead of tripping the 0.75 x spacing guard of GetSlotMaxDistance.
+    float GetMaxDistance() override
+    {
+        float const gap = GetGap(GetFollowers().size());
+        Player* master = GetMaster();
+        if (ValidateTargetContext(master, bot) && bot->GetExactDist2d(master) < 0.5f * gap)
+            return 0.0f;
+
+        return 0.5f * gap;
+    }
+
+private:
+    float GetGap(size_t count)
+    {
+        float const spacing = GetSpacing();
+        uint32 const perSide = static_cast<uint32>((count + 1) / 2);
+        if (perSide <= 2)
+            return spacing;
+
+        return std::max(0.4f * spacing, spacing * 2.0f / static_cast<float>(perSide));
+    }
 };
 
 class ShieldFormation : public MoveFormation
