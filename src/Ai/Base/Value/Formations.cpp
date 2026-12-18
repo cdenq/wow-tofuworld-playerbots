@@ -527,6 +527,27 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
+// Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, one spacing apart, with no second row however many bots there are.
+class HorizontalLineFormation : public MoveAheadFormation
+{
+public:
+    HorizontalLineFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "row") {}
+
+    WorldLocation GetLocationInternal() override
+    {
+        Player* master = GetMaster();
+        if (!master)
+            return Formation::NullLocation;
+
+        std::vector<Player*> followers = GetFollowers();
+        uint32 const perRow = static_cast<uint32>(followers.size()) + 1;
+        return TofuRowLocation(followers, true, perRow, master->GetPositionX(), master->GetPositionY(),
+                               master->GetPositionZ(), master->GetOrientation(), GetSpacing(), 0.0f, 1.0f);
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+};
+
 class ShieldFormation : public MoveFormation
 {
 public:
@@ -762,6 +783,13 @@ bool FormationValue::Load(std::string const formation)
 
         value = new ArrowFormation(botAI);
     }
+    else if (formation == "row")  // Tofu
+    {
+        if (value)
+            delete value;
+
+        value = new HorizontalLineFormation(botAI);
+    }
     else if (formation == "ranks")  // Tofu
     {
         if (value)
@@ -817,7 +845,7 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff line (default), near, far, queue, arrow, ranks, shield, circle, chaos, melee");
+            "Please set to any of:|cffffffff line (default), row, near, far, queue, arrow, ranks, shield, circle, chaos, melee");
         return false;
     }
 
