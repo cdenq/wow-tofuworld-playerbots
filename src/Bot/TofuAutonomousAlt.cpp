@@ -915,12 +915,13 @@ std::vector<Player*> MultiboxAltsOf(Player* main)
     return alts;
 }
 
-// Tofu: see SetBotServices in TofuAutonomousAlt.h. Set once at the module's startup, before any bot plays, and only
-// read afterwards.
+// Tofu: see SetBotServices and SetHeldItemCheck in TofuAutonomousAlt.h. Set once at the modules' startup, before any
+// bot plays, and only read afterwards.
 namespace
 {
 SellJunkHandler g_SellJunkHandler;
 GuildBankDepositHandler g_GuildBankDepositHandler;
+HeldItemCheck g_HeldItemCheck;
 }  // namespace
 
 void SetBotServices(SellJunkHandler sell, GuildBankDepositHandler deposit)
@@ -941,6 +942,16 @@ bool DepositToGuildBank(Player* bot, WorldObject* bank, uint32& deposited, uint3
     deposited = 0;
     failed = 0;
     return g_GuildBankDepositHandler && bot && bank && g_GuildBankDepositHandler(bot, bank, deposited, failed);
+}
+
+void SetHeldItemCheck(HeldItemCheck check)
+{
+    g_HeldItemCheck = std::move(check);
+}
+
+bool IsHeldItem(Player* bot, Item* item)
+{
+    return g_HeldItemCheck && bot && item && g_HeldItemCheck(bot, item);
 }
 
 uint32 MultiboxAcceptFallbackMs()

@@ -21,6 +21,7 @@
 #include <vector>
 
 class Creature;
+class Item;
 class Player;
 class PlayerbotAI;
 class Quest;
@@ -197,6 +198,14 @@ using GuildBankDepositHandler = std::function<bool(Player* bot, WorldObject* ban
 void SetBotServices(SellJunkHandler sell, GuildBankDepositHandler deposit);
 bool SellJunk(Player* bot, Creature* vendor, uint32& sold, uint32& money);
 bool DepositToGuildBank(Player* bot, WorldObject* bank, uint32& deposited, uint32& failed);
+
+// Held items: another module (mod-tofubots-adjustments fishing) registers a test for items a bot must keep in its bags
+// for now, such as the weapons it put away to hold a fishing pole. The multibox sale and guild bank deposit (both
+// through the handlers above and when the player opens a vendor or guild bank) skip every item it returns true for.
+// With no test set, IsHeldItem returns false. Called on the thread that runs the sale or deposit.
+using HeldItemCheck = std::function<bool(Player* bot, Item* item)>;
+void SetHeldItemCheck(HeldItemCheck check);
+bool IsHeldItem(Player* bot, Item* item);
 
 // A player's own bot (not a random bot) whose master is a real player in the same group. Such bots never drop quests
 // on their own (clean quest log, new rpg log organizing); they abandon only when the player abandons.
