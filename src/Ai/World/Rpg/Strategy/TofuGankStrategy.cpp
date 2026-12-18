@@ -4,7 +4,8 @@
  * or (at your option) any later version.
  */
 
-// Tofu Worldview: gankers for mod-autonomous-altbots. See TofuGankStrategy.h.
+// Tofu Worldview: gankers (random-bot map gankers and assassins, and autonomous alts) for mod-autonomous-altbots.
+// See TofuGankStrategy.h.
 
 #include "TofuGankStrategy.h"
 
@@ -64,6 +65,9 @@ bool TofuGankHuntAction::Execute(Event /*event*/)
 
     if (!victim)
     {
+        if (_victim)
+            TofuAutonomousAlt::ReleaseGankTarget(bot->GetGUID().GetCounter());
+
         _victim.Clear();
         uint32 const now = getMSTime();
         if (now < _nextScan)
@@ -71,7 +75,7 @@ bool TofuGankHuntAction::Execute(Event /*event*/)
 
         _nextScan = now + GANK_SCAN_INTERVAL_MS;
         victim = TofuAutonomousAlt::FindGankVictim(bot);
-        if (!victim)
+        if (!victim || !TofuAutonomousAlt::ClaimGankTarget(bot, victim))
             return false;
 
         _victim = victim->GetGUID();

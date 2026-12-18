@@ -4,8 +4,11 @@
  * or (at your option) any later version.
  */
 
-// Tofu Worldview: gankers for mod-autonomous-altbots (see TofuAutonomousAlt.h, Gankers).
+// Tofu Worldview: gankers for mod-autonomous-altbots: random-bot map gankers and assassins, and autonomous alts with
+// the gank role (see TofuAutonomousAlt.h, Gankers).
 
+#include <algorithm>
+#include <cstdlib>
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
@@ -18,6 +21,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "RandomPlayerbotMgr.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
 
@@ -33,6 +37,9 @@ std::unordered_set<ObjectGuid::LowType> g_HardcorePlayers;
 
 std::mutex g_GankKillMutex;
 std::unordered_map<ObjectGuid::LowType, uint32> g_GankKilledAt;  // victim -> getMSTime() of the kill
+
+std::mutex g_GankTargetMutex;
+std::unordered_map<ObjectGuid::LowType, ObjectGuid::LowType> g_AssassinTargets;  // assassin -> its victim
 
 constexpr uint32 OPEN_WORLD_MAPS[] = {0, 1, 530, 571};  // Eastern Kingdoms, Kalimdor, Outland, Northrend
 
@@ -80,25 +87,93 @@ void SetGanker(ObjectGuid::LowType guid, bool ganker)
 
 void SetHunting(ObjectGuid::LowType guid, bool hunting)
 {
-    std::unique_lock lock(g_GankMutex);
-    if (hunting)
-        g_Hunting.insert(guid);
-    else
-        g_Hunting.erase(guid);
-}
-
-bool IsGanker(Player* bot)
-{
-    if (!bot)
-        return false;
-
     {
-        std::shared_lock lock(g_GankMutex);
-        if (!g_GankSettings.enable || !g_Gankers.contains(bot->GetGUID().GetCounter()))
-            return false;
+        std::unique_lock lock(g_GankMutex);
+        if (hunting)
+            g_Hunting.insert(guid);
+        else
+            g_Hunting.erase(guid);
     }
 
-    return IsActive(bot);
+    if (!hunting)
+        ReleaseGankTarget(guid);
+}
+
+GankTier GetGankTier(Player* bot)
+{
+    if (!bot)
+        return GankTier::NONE;
+
+    uint32 const guildId = bot->GetGuildId();
+    bool alt = false;
+    GankTier guildTier = GankTier::NONE;
+    {
+        std::shared_lock lock(g_GankMutex);
+        if (!g_GankSettings.enable)
+            return GankTier::NONE;
+
+        alt = g_Gankers.contains(bot->GetGUID().GetCounter());
+        if (guildId && guildId == g_GankSettings.assassinGuildId)
+            guildTier = GankTier::ASSASSIN;
+        else if (guildId && guildId == g_GankSettings.mapGankerGuildId)
+            guildTier = GankTier::MAP;
+    }
+
+    if (alt && IsActive(bot))
+        return GankTier::ALT;
+
+    if (guildTier != GankTier::NONE && sRandomPlayerbotMgr.IsRandomBot(bot))
+        return guildTier;
+
+    return GankTier::NONE;
+}
+
+bool IsGanker(Player* bot) { return GetGankTier(bot) != GankTier::NONE; }
+
+bool IsGankGuild(uint32 guildId)
+{
+    if (!guildId)
+        return false;
+
+    std::shared_lock lock(g_GankMutex);
+    return guildId == g_GankSettings.mapGankerGuildId || guildId == g_GankSettings.assassinGuildId;
+}
+
+bool IsGankTargetTaken(Player* ganker, Player* victim)
+{
+    if (!ganker || !victim || GetGankTier(ganker) != GankTier::ASSASSIN)
+        return false;
+
+    uint32 const cap = std::max<uint32>(1, GetGankSettings().assassinMaxPerVictim);
+    ObjectGuid::LowType const self = ganker->GetGUID().GetCounter();
+    ObjectGuid::LowType const target = victim->GetGUID().GetCounter();
+
+    std::lock_guard lock(g_GankTargetMutex);
+    uint32 others = 0;
+    for (auto const& [assassin, victimGuid] : g_AssassinTargets)
+        if (assassin != self && victimGuid == target && ++others >= cap)
+            return true;
+
+    return false;
+}
+
+bool ClaimGankTarget(Player* ganker, Player* victim)
+{
+    if (!ganker || !victim || GetGankTier(ganker) != GankTier::ASSASSIN)
+        return true;
+
+    if (IsGankTargetTaken(ganker, victim))
+        return false;
+
+    std::lock_guard lock(g_GankTargetMutex);
+    g_AssassinTargets[ganker->GetGUID().GetCounter()] = victim->GetGUID().GetCounter();
+    return true;
+}
+
+void ReleaseGankTarget(ObjectGuid::LowType ganker)
+{
+    std::lock_guard lock(g_GankTargetMutex);
+    g_AssassinTargets.erase(ganker);
 }
 
 bool IsHunting(Player* bot)
@@ -167,9 +242,13 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
         if (AreaHasFlag(id, AREA_FLAG_CAPITAL) || AreaHasFlag(id, AREA_FLAG_SANCTUARY))
             return false;
 
+    GankSettings const settings = GetGankSettings();
+    GankTier const tier = GetGankTier(ganker);
+
     if (sameMapOnly)
     {
-        if (victim->GetMapId() != ganker->GetMapId() || !ganker->IsWithinDist(victim, GetGankSettings().huntRange))
+        float const range = tier == GankTier::MAP ? settings.mapHuntRange : settings.huntRange;
+        if (victim->GetMapId() != ganker->GetMapId() || !ganker->IsWithinDist(victim, range))
             return false;
 
         if (!ganker->IsValidAttackTarget(victim))
@@ -179,7 +258,6 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     if (IsOnGankCooldown(victim->GetGUID().GetCounter()))
         return false;
 
-    GankSettings const settings = GetGankSettings();
     int32 const levelDiff = int32(ganker->GetLevel()) - int32(victim->GetLevel());  // above 0: the ganker is higher
 
     bool const hardcore = IsHardcorePlayer(victim->GetGUID().GetCounter()) || IsHardcore(victim);
@@ -187,6 +265,9 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     {
         if (!IsClientPlayer(victim))
             return false;
+
+        if (tier == GankTier::ASSASSIN)
+            return std::abs(levelDiff) <= int32(settings.assassinHardcoreWindow);
 
         return levelDiff <= int32(settings.hardcoreMaxLevelsAbove) &&
                levelDiff >= -int32(settings.hardcoreMaxLevelsBelow);
@@ -211,7 +292,7 @@ Player* FindGankVictim(Player* ganker)
     for (auto const& ref : map->GetPlayers())
     {
         Player* candidate = ref.GetSource();
-        if (!IsGankVictim(ganker, candidate, true))
+        if (!IsGankVictim(ganker, candidate, true) || IsGankTargetTaken(ganker, candidate))
             continue;
 
         bool const isClient = IsClientPlayer(candidate);

@@ -4754,6 +4754,10 @@ GrouperType PlayerbotAI::GetGrouperType()
 
 GuilderType PlayerbotAI::GetGuilderType()
 {
+    // Tofu: members of the ganker guilds (about a quarter of the random bots) never leave them for their size.
+    if (TofuAutonomousAlt::IsGankGuild(bot->GetGuildId()))
+        return GuilderType::VERY_LARGE;
+
     uint32 grouperNumber = GetFixedBotNumber(100);
 
     if (grouperNumber < 20 && !HasGameClientMaster())

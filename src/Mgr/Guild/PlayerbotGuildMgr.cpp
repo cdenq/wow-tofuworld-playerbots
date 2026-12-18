@@ -13,6 +13,7 @@
 #include "PlayerbotAIConfig.h"
 #include "RandomPlayerbotFactory.h"
 #include "ScriptMgr.h"
+#include "TofuAutonomousAlt.h"
 
 void PlayerbotGuildMgr::Init()
 {
@@ -79,6 +80,10 @@ std::string PlayerbotGuildMgr::AssignToGuild(Player* player)
 
     for (auto& keyValue : _guildCache)
     {
+        // Tofu: the ganker guilds take only the members mod-autonomous-altbots puts in them.
+        if (TofuAutonomousAlt::IsGankGuild(keyValue.first))
+            continue;
+
         GuildCache& cached = keyValue.second;
         if (!cached.hasRealPlayer && cached.status == 1 && cached.faction == playerFaction)
             partiallyfilledguilds.push_back(&cached);
@@ -94,7 +99,7 @@ std::string PlayerbotGuildMgr::AssignToGuild(Player* player)
         _guildCache.begin(), _guildCache.end(),
         [](std::pair<const uint32, GuildCache> const& pair)
         {
-            return !pair.second.hasRealPlayer;
+            return !pair.second.hasRealPlayer && !TofuAutonomousAlt::IsGankGuild(pair.first);
         }
         );
 

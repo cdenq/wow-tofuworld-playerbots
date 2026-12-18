@@ -211,6 +211,38 @@ public:
     bool IsAccountType(uint32 accountId, uint8 accountType);
     bool IsAddClassAccount(uint32 accountId) const;
 
+    // Tofu (mod-autonomous-altbots gankers, world thread): move a random-bot character into the logged-in set (it logs
+    // in at its next update) or out of it (logged out now, as RemoveRandomBots does), so a swap keeps the set's size.
+    void TofuAddToBotSet(uint32 bot)
+    {
+        SetEventValue(bot, "add", 1, YEAR);
+        currentBots.insert(bot);
+    }
+
+    void TofuRemoveFromBotSet(uint32 bot)
+    {
+        SetEventValue(bot, "add", 0, 0);
+        currentBots.erase(bot);
+        LogoutPlayerBot(ObjectGuid::Create<HighGuid::Player>(bot));
+    }
+
+    bool TofuInBotSet(uint32 bot) const { return currentBots.contains(bot); }
+    std::vector<uint32> TofuBotSet() const { return std::vector<uint32>(currentBots.begin(), currentBots.end()); }
+
+    // Tofu: the bot's next randomize and teleport for level wait at least `seconds` (a hunting ganker keeps its level
+    // and its place); a later one already scheduled is kept.
+    void TofuPostponeRandomizeAndTeleport(uint32 bot, uint32 seconds)
+    {
+        for (char const* event : {"randomize", "teleport"})
+        {
+            CachedEvent const* e = FindEvent(bot, event);
+            if (e && e->value && (!e->validIn || e->lastChangeTime + e->validIn >= NowSeconds() + seconds))
+                continue;
+
+            SetEventValue(bot, event, 1, seconds);
+        }
+    }
+
 protected:
     void OnBotLoginInternal(Player* const bot) override;
 

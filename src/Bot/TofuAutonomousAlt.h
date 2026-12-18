@@ -330,8 +330,10 @@ bool ConsumeDungeonClearResult(ObjectGuid::LowType groupLow, bool& allCleared);
 
 // ---- Gankers (TofuGank.cpp) ----
 
-// A ganker is an autonomous alt with the gank role: while hunting it hunts PvP-flagged enemy players instead of
-// questing. Written by the module (AutonomousAltBots.Gank.*).
+// A ganker hunts PvP-flagged enemy players while hunting. Three tiers: a random bot in the map ganker guild (Clanker
+// Gankers) hunts victims on its own map; a random bot in the assassin guild (The Dark Brotherhood) teleports across
+// maps to its victims; an autonomous alt with the gank role hunts like an assassin and keeps its own guild. Guild
+// membership is the random-bot roster. Written by the module (AutonomousAltBots.Gank.*).
 struct GankSettings
 {
     bool enable = false;
@@ -341,6 +343,19 @@ struct GankSettings
     uint32 victimCooldownMs = 600000;    // no ganker targets a victim this long after a ganker killed it
     float huntRange = 300.0f;            // victims are looked for within this many yards, on the ganker's map
     float fleeHealthPct = 30.0f;         // below this, with two or more enemy players on it, the ganker runs
+    uint32 mapGankerGuildId = 0;  // the map ganker guild (0: none)
+    uint32 assassinGuildId = 0;  // the assassin guild (0: none)
+    float mapHuntRange = 1000.0f;  // a map ganker's search range, on its own map
+    uint32 assassinHardcoreWindow = 1;  // an assassin attacks a Hardcore victim at most this many levels apart
+    uint32 assassinMaxPerVictim = 1;  // assassins hunting one victim at a time
+};
+
+enum class GankTier : uint8
+{
+    NONE = 0,
+    ALT,  // autonomous alt with the gank role
+    MAP,  // random bot in the map ganker guild
+    ASSASSIN  // random bot in the assassin guild
 };
 
 void SetGankSettings(GankSettings const& settings);
@@ -349,10 +364,22 @@ GankSettings GetGankSettings();
 // Role and hunt state, written by the module (world thread).
 void SetGanker(ObjectGuid::LowType guid, bool ganker);
 void SetHunting(ObjectGuid::LowType guid, bool hunting);
-// True when gankers are on, IsActive(bot), and the character has the gank role.
+// The bot's tier: ALT when gankers are on, IsActive(bot), and the character has the gank role; MAP or ASSASSIN when
+// gankers are on and a random bot is in that guild; else NONE.
+GankTier GetGankTier(Player* bot);
+// True when GetGankTier(bot) is not NONE.
 bool IsGanker(Player* bot);
-// True when IsGanker(bot) and the module has it on a hunt (not falling back to questing).
+// True when IsGanker(bot) and the module has it on a hunt (not falling back to its normal play).
 bool IsHunting(Player* bot);
+// One of the two ganker guilds (whether gankers are on or not): playerbots never assigns other bots to them, and their
+// members prefer very large guilds, so they never leave one for its size.
+bool IsGankGuild(uint32 guildId);
+
+// Assassins share victims: at most assassinMaxPerVictim assassins have one victim at a time. Claim returns false when
+// the victim is taken (always true for other tiers, which are not counted). Map threads and the world thread.
+bool ClaimGankTarget(Player* ganker, Player* victim);
+void ReleaseGankTarget(ObjectGuid::LowType ganker);
+bool IsGankTargetTaken(Player* ganker, Player* victim);
 
 // Characters in the world whose Hardcore challenge is active (every character but random and addclass bots), replaced
 // by the module at each check while a ganker is out.
@@ -363,12 +390,15 @@ bool IsHardcorePlayer(ObjectGuid::LowType guid);
 void RecordGankKill(ObjectGuid::LowType victim);
 bool IsOnGankCooldown(ObjectGuid::LowType victim);
 
-// The victim rule. With `sameMapOnly`, the victim must also be on the ganker's map within huntRange (the hunt);
-// without, any open-world victim counts (the module choosing a hunting ground on the world thread).
-// Hardcore victims must be real players (a game client, a selfbot included); a Hardcore bot is never a victim.
+// The victim rule. With `sameMapOnly`, the victim must also be on the ganker's map within its range (mapHuntRange for
+// a map ganker, else huntRange); without, any open-world victim counts (the module choosing a hunting ground on the
+// world thread). Hardcore victims must be real players (a game client, a selfbot included); a Hardcore bot is never a
+// victim. An assassin's Hardcore victim is at most assassinHardcoreWindow levels apart; other tiers use the
+// hardcoreMaxLevels window.
 bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly);
 
-// The best victim on the ganker's map within huntRange: real players before bots, then the nearest. Map thread.
+// The best victim on the ganker's map within its range: real players before bots, then the nearest; an assassin skips
+// victims other assassins have taken. Map thread.
 Player* FindGankVictim(Player* ganker);
 }  // namespace TofuAutonomousAlt
 
