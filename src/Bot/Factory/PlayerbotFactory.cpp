@@ -38,6 +38,7 @@
 #include "ReputationMgr.h"
 #include "SharedDefines.h"
 #include "StatsWeightCalculator.h"
+#include "TofuGearTiers.h"
 #include "SpellMgr.h"
 #include "Trainer.h"
 #include "World.h"
@@ -595,6 +596,11 @@ PlayerbotFactory::PlayerbotFactory(Player* bot, uint32 level, uint32 itemQuality
                                                                sPlayerbotAIConfig.RandomGearQualityLimit);
         this->itemQuality = sPlayerbotAIConfig.RandomGearQualityLimit;
         this->gearScoreLimit = gs;
+
+        // Tofu: a random bot geared with the defaults uses its gear tier instead of the quality limit.
+        tofuTier = TofuGearTiers::TierOf(bot);
+        if (tofuTier)
+            this->itemQuality = TofuGearTiers::MaxQuality(tofuTier);
     }
 }
 
@@ -1013,7 +1019,8 @@ void PlayerbotFactory::Randomize(bool incremental)
     // if (pmo)
     //     pmo->finish();
 
-    if (bot->GetLevel() >= sPlayerbotAIConfig.MinEnchantingBotLevel)
+    if (bot->GetLevel() >= sPlayerbotAIConfig.MinEnchantingBotLevel &&
+        (!tofuTier || TofuGearTiers::AllowsEnchants(tofuTier)))  // Tofu: low gear tiers get no enchants or gems
     {
         ApplyEnchantAndGemsNew();
     }
@@ -2340,6 +2347,17 @@ void Shuffle(std::vector<uint32>& items)
 //     }
 // }
 
+// Tofu: the required levels InitEquipment searches, top down; with unleveled, also items with no required level.
+static std::vector<uint32> TofuSearchLevels(uint32 top, uint32 floor, bool unleveled)
+{
+    std::vector<uint32> levels;
+    for (uint32 requiredLevel = top; requiredLevel > floor; requiredLevel--)
+        levels.push_back(requiredLevel);
+    if (unleveled)
+        levels.push_back(0);
+    return levels;
+}
+
 void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
 {
     if (level < 5)
@@ -2476,8 +2494,20 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         if (urand(0, 100) < 100 * sPlayerbotAIConfig.RandomGearLoweringChance && desiredQuality > ITEM_QUALITY_NORMAL)
             desiredQuality--;
 
-        uint32 const windowFloor = uint32(std::max((int32)bot->GetLevel() - delta, 0));
-        uint32 levelTop = bot->GetLevel();
+        // Tofu: a gear tier rolls this slot's quality and moves the level window down by the tier's lag.
+        std::vector<int32> tofuOrder;
+        size_t tofuStep = 0;
+        uint32 windowTop = bot->GetLevel();
+        if (tofuTier)
+        {
+            tofuOrder = TofuGearTiers::SearchOrder(TofuGearTiers::RollQuality(tofuTier));
+            desiredQuality = tofuOrder[0];
+            uint32 const lag = TofuGearTiers::LevelLag(tofuTier);
+            windowTop = bot->GetLevel() > lag ? bot->GetLevel() - lag : 1;
+        }
+
+        uint32 const windowFloor = uint32(std::max((int32)windowTop - delta, 0));
+        uint32 levelTop = windowTop;
         uint32 levelFloor = windowFloor;
         int32 const topQuality = desiredQuality;
         bool belowWindow = false;
@@ -2513,10 +2543,19 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                     desiredQuality = std::min<int32>(topQuality, ITEM_QUALITY_EPIC);  // no legendary in the cache
                     return true;
                 }
-                levelTop = bot->GetLevel();
+                levelTop = windowTop;
                 levelFloor = windowFloor;
             }
             return desiredQuality-- > ITEM_QUALITY_POOR;
+        };
+
+        // Tofu: a tier stops at the first quality in its order that has something the bot can wear.
+        auto tofuNextQuality = [&]() -> bool
+        {
+            if (hasWearableCandidate() || ++tofuStep >= tofuOrder.size())
+                return false;
+            desiredQuality = tofuOrder[tofuStep];
+            return true;
         };
 
         do
@@ -2524,7 +2563,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             // Grey and white skip the limit only as a last resort, when no better quality found anything wearable.
             bool const shouldCheckGS = desiredQuality > ITEM_QUALITY_NORMAL || foundWearable;
 
-            for (uint32 requiredLevel = levelTop; requiredLevel > levelFloor; requiredLevel--)
+            // Tofu: most gray and white gear has no required level, so a tier also searches those by item level.
+            bool const tofuUnleveled = tofuTier && desiredQuality <= ITEM_QUALITY_NORMAL;
+            for (uint32 requiredLevel : TofuSearchLevels(levelTop, levelFloor, tofuUnleveled))
             {
                 for (InventoryType inventoryType : GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
                 {
@@ -2535,6 +2576,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                             continue;
 
                         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+                        if (requiredLevel == 0 && tofuUnleveled &&
+                            (!proto || proto->ItemLevel <= levelFloor || proto->ItemLevel > levelTop))
+                            continue;
                         // disable next expansion gear
                         if (sPlayerbotAIConfig.LimitGearExpansion && bot->GetLevel() <= 60 && itemId >= 23728)
                             continue;
@@ -2581,7 +2625,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                     }
                 }
             }
-        } while (items[slot].size() < 25 && nextSearchStep());
+        } while (tofuTier ? tofuNextQuality() : (items[slot].size() < 25 && nextSearchStep()));
 
         std::vector<std::pair<uint32, int32>>& ids = items[slot];
         if (ids.empty())
@@ -4076,6 +4120,20 @@ void PlayerbotFactory::DestroyEquippedGear(Player* bot)
         if (bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
             bot->DestroyItem(INVENTORY_SLOT_BAG_0, slot, true);
     }
+}
+
+bool PlayerbotFactory::TofuRegear()
+{
+    if (!tofuTier || level < 5)
+        return false;
+
+    DestroyEquippedGear(bot);
+    InitEquipment(false);
+    if (bot->GetLevel() >= sPlayerbotAIConfig.MinEnchantingBotLevel && TofuGearTiers::AllowsEnchants(tofuTier))
+        ApplyEnchantAndGemsNew();
+    LOG_INFO("playerbots", "TofuGearTiers: {} (level {}) re-geared at tier {}.", bot->GetName(), bot->GetLevel(),
+             tofuTier);
+    return true;
 }
 
 void PlayerbotFactory::AutoGear(Player* bot, uint32 itemQuality, uint32 ilvl, bool incremental, bool secondChance,

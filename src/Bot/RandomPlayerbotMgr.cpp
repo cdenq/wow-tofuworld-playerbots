@@ -6,6 +6,7 @@
 
 #include "RandomPlayerbotMgr.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuGearTiers.h"
 #include "PlayerbotsDatabase.h"
 #include "AiFactory.h"
 #include "Battleground.h"
@@ -2963,6 +2964,13 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
     }
 
     RandomPlayerbotFactory::AssignBotToArenaTeam(bot);
+
+    // Tofu: one-time pass that puts bots geared before the tiers existed into their tier's gear.
+    if (TofuGearTiers::RegearOnLogin())
+    {
+        PlayerbotFactory factory(bot, bot->GetLevel());
+        factory.TofuRegear();
+    }
 
     if (sPlayerbotAIConfig.RandomBotFixedLevel)
     {
