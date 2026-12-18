@@ -28,7 +28,9 @@ namespace TofuQuestReward
 float UpgradeGain(Player* bot, PlayerbotAI* botAI, ItemTemplate const* proto);
 
 // The reward choice index to take: the biggest UpgradeGain, else the choice that sells for most (sell price times
-// count). upgrade is set when the pick raises the bot's stat score, so the caller equips it after the turn-in.
+// count; for a bot running a dailies strategy, plus the average gold inside, MinMoneyLoot and MaxMoneyLoot, so it takes
+// Champion's Purse over Champion's Writ). upgrade is set when the pick raises the bot's stat score, so the caller
+// equips it after the turn-in.
 uint32 Pick(Player* bot, PlayerbotAI* botAI, Quest const* quest, bool& upgrade);
 
 // After a turn-in that took an upgrade: put the item on now, even below Playerbots.EquipUpgradeThreshold.

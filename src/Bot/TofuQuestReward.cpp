@@ -9,6 +9,7 @@
 #include "TofuQuestReward.h"
 
 #include <algorithm>
+#include <string>
 
 #include "ChatHelper.h"
 #include "EquipAction.h"
@@ -60,6 +61,18 @@ bool CanWear(Player* bot, PlayerbotAI* botAI, ItemTemplate const* proto)
     test->RemoveFromUpdateQueueOf(bot);
     delete test;
     return wearable;
+}
+
+// A bot running the dailies (any combat strategy named "dailies ...": mod-tofubots-adjustments' dailies assist,
+// dailies frost, dailies unholy).
+bool RunsDailies(PlayerbotAI* botAI)
+{
+    if (!botAI)
+        return false;
+    for (std::string const& name : botAI->GetStrategies(BOT_STATE_COMBAT))
+        if (name.rfind("dailies ", 0) == 0)
+            return true;
+    return false;
 }
 }  // namespace
 
@@ -126,6 +139,9 @@ uint32 Pick(Player* bot, PlayerbotAI* botAI, Quest const* quest, bool& upgrade)
     if (!quest || !quest->GetRewChoiceItemsCount())
         return 0;
 
+    // A dailies bot also counts the gold inside a choice it would open (Champion's Purse 10g against Champion's Writ).
+    bool const countMoney = RunsDailies(botAI);
+
     int32 bestUpgrade = -1;
     float bestGain = 0.0f;
     int32 bestValue = -1;
@@ -145,7 +161,10 @@ uint32 Pick(Player* bot, PlayerbotAI* botAI, Quest const* quest, bool& upgrade)
             bestGain = gain;
         }
 
-        uint32 const price = proto->SellPrice * std::max<uint32>(quest->RewardChoiceItemCount[i], 1);
+        uint32 each = proto->SellPrice;
+        if (countMoney)
+            each += (proto->MinMoneyLoot + proto->MaxMoneyLoot) / 2;
+        uint32 const price = each * std::max<uint32>(quest->RewardChoiceItemCount[i], 1);
         if (bestValue < 0 || price > bestPrice)
         {
             bestValue = static_cast<int32>(i);
