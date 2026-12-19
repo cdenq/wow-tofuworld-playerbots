@@ -49,13 +49,13 @@ bool ValidateTargetContext(Unit* a, Unit* b)
     return ValidateTargetContext(a, b, unused);
 }
 
-// Tofu: a unit on a mount or in travel or flight form.
+// Tofu: a unit on a mount, in travel or flight form, or in a vehicle (vehicles are at least as long as mounts, so they get the mounted spacing and camera gap).
 static bool TofuIsRiding(Unit* unit)
 {
     if (!unit)
         return false;
 
-    if (unit->IsMounted())
+    if (unit->IsMounted() || unit->GetVehicle())
         return true;
 
     ShapeshiftForm const form = unit->GetShapeshiftForm();
