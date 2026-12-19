@@ -14,6 +14,7 @@
 
 class Player;
 class PlayerbotAI;
+class Unit;
 
 class Formation : public AiNamedObject
 {
@@ -23,6 +24,8 @@ public:
     virtual std::string const GetTargetName() { return ""; }
     virtual WorldLocation GetLocation() { return NullLocation; }
     virtual float GetMaxDistance() { return sPlayerbotAIConfig.FollowDistance; }
+    // Tofu: true when the formation moves the bot with the core's continuous follow (MoveFollow) instead of walking it to GetLocation; fills the unit to follow, the range, and the angle from that unit's facing.
+    virtual bool TofuFollowParams(Unit*& /*target*/, float& /*range*/, float& /*angle*/) { return false; }
     static WorldLocation NullLocation;
     static bool IsNullLocation(WorldLocation const& loc);
 

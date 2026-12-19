@@ -19,6 +19,11 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
     bool CanDeadFollow(Unit* target);
+
+private:
+    // Tofu: the core's continuous follow at a fixed range and angle (formations whose TofuFollowParams is true, such as single); reissued only when the target, the range, or the angle changed.
+    bool TofuFormationFollow(Unit* target, float range, float angle);
+    float tofuFollowAngle = -1.0f;
 };
 
 #endif

@@ -223,6 +223,43 @@ public:
     std::string const GetTargetName() override { return "group leader"; }
 };
 
+// Tofu: every follower stands on the one spot a lone follower would take, so the bots overlap: the core's continuous follow of the master (as the melee formation, but one shared angle), straight behind him at FollowDistance on foot and at the mounted spacing while he or the bot rides; the core adds the bot's own combat reach. The bots move with him like pets instead of walking to a point once he stops.
+class SingleFollowFormation : public MoveFormation
+{
+public:
+    SingleFollowFormation(PlayerbotAI* botAI) : MoveFormation(botAI, "single") {}
+
+    bool TofuFollowParams(Unit*& target, float& range, float& angle) override
+    {
+        Player* master = GetMaster();
+        if (!ValidateTargetContext(master, bot))
+            return false;
+
+        target = master;
+        range = GetRange(master);
+        angle = static_cast<float>(M_PI);
+        return true;
+    }
+
+    // The spot the follow holds, for the follow distance check, the take-off and vehicle follows, and spell offsets.
+    WorldLocation GetLocation() override
+    {
+        Player* master = GetMaster();
+        if (!ValidateTargetContext(master, bot))
+            return Formation::NullLocation;
+
+        return TofuOffsetLocation(0.0f, GetRange(master) + bot->GetCombatReach());
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+
+private:
+    float GetRange(Player* master)
+    {
+        return (TofuIsRiding(master) || TofuIsRiding(bot)) ? GetSpacing() : sPlayerbotAIConfig.FollowDistance;
+    }
+};
+
 class QueueFormation : public MoveAheadFormation
 {
 public:
@@ -738,7 +775,7 @@ float Formation::GetFollowAngle()
 }
 
 FormationValue::FormationValue(PlayerbotAI* botAI)
-    : ManualSetValue<Formation*>(botAI, new LineFormation(botAI), "formation")  // Tofu: line is the default (was chaos)
+    : ManualSetValue<Formation*>(botAI, new SingleFollowFormation(botAI), "formation")  // Tofu: single is the default (was line, chaos before)
 {
 }
 
@@ -783,7 +820,14 @@ bool FormationValue::Load(std::string const formation)
 
         value = new CircleFormation(botAI);
     }
-    else if (formation == "line" || formation == "default")  // Tofu: default is line
+    else if (formation == "single" || formation == "default")  // Tofu: default is single
+    {
+        if (value)
+            delete value;
+
+        value = new SingleFollowFormation(botAI);
+    }
+    else if (formation == "line")  // Tofu: no longer the default
     {
         if (value)
             delete value;
@@ -866,7 +910,7 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff line (default), row, near, far, queue, arrow, ranks, shield, circle, chaos, melee");
+            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, shield, circle, chaos, melee");
         return false;
     }
 

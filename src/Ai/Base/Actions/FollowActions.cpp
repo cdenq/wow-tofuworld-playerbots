@@ -13,6 +13,7 @@
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "TargetedMovementGenerator.h"
 #include "Transport.h"
 #include <algorithm>
 #include <array>
@@ -206,7 +207,14 @@ bool FollowAction::Execute(Event /*event*/)
     // end unified transport handling
 
     bool moved = false;
-    if (!target.empty())
+    Unit* tofuTarget = nullptr;
+    float tofuRange = 0.0f;
+    float tofuAngle = 0.0f;
+    if (formation->TofuFollowParams(tofuTarget, tofuRange, tofuAngle))  // Tofu
+    {
+        moved = TofuFormationFollow(tofuTarget, tofuRange, tofuAngle);
+    }
+    else if (!target.empty())
     {
         moved = Follow(AI_VALUE(Unit*, target));
     }
@@ -288,6 +296,47 @@ bool FollowAction::isUseful()
         return ServerFacade::instance().IsDistanceGreaterThan(distance, sPlayerbotAIConfig.FishingDistanceFromMaster);
 
     return ServerFacade::instance().IsDistanceGreaterThan(distance, formation->GetMaxDistance());
+}
+
+// Tofu: the core follow for formations such as single (FollowActions.h).
+bool FollowAction::TofuFormationFollow(Unit* target, float range, float angle)
+{
+    if (!target)
+        return false;
+
+    // Dead or far away: the stock follow's corpse run and long moves.
+    if (!target->IsAlive() ||
+        ServerFacade::instance().IsDistanceGreaterOrEqualThan(ServerFacade::instance().GetDistance2d(bot, target),
+                                                              sPlayerbotAIConfig.SightDistance))
+        return Follow(target);
+
+    MotionMaster* mm = bot->GetMotionMaster();
+    if (mm->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+    {
+        auto* current = static_cast<FollowMovementGenerator<Player>*>(mm->top());
+        if (current && current->GetTarget() == target && std::fabs(current->GetFollowRange() - range) < 0.1f &&
+            std::fabs(tofuFollowAngle - angle) < 0.01f)
+            return false;
+    }
+
+    if (!IsMovingAllowed())
+        return false;
+
+    UpdateMovementState();
+    bot->HandleEmoteCommand(0);
+
+    if (bot->IsSitState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+    bot->CastStop();
+    ClearIdleState();
+
+    if (mm->GetCurrentMovementGeneratorType() != FOLLOW_MOTION_TYPE)
+        mm->Clear();
+
+    mm->MoveFollow(target, range, angle);
+    tofuFollowAngle = angle;
+    return true;
 }
 
 bool FollowAction::CanDeadFollow(Unit* target)
