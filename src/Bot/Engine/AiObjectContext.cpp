@@ -103,6 +103,10 @@ void AiObjectContext::Load(std::vector<std::string> data)
         std::string const name = parts[0];
         std::string const text = parts[1];
 
+        // Tofu: ignore formation rows saved before the formation stopped being saved
+        if (name == "formation")
+            continue;
+
         UntypedValue* value = GetUntypedValue(name);
         if (!value)
             continue;

@@ -788,7 +788,8 @@ FormationValue::~FormationValue()
     }
 }
 
-std::string const FormationValue::Save() { return value ? value->getName() : "?"; }
+// Tofu: the formation is never saved, so every bot login (altbots included) starts at the default (single)
+std::string const FormationValue::Save() { return "?"; }
 
 bool FormationValue::Load(std::string const formation)
 {
