@@ -21,6 +21,8 @@
 
 static constexpr uint32 SPELL_COLD_WEATHER_FLYING = 54197;
 static constexpr float PARACHUTE_LAND_THRESHOLD = 15.0f;
+// Tofu: how close a following bot rides to its master after he dismounts before it dismounts too (yards, 3D).
+static constexpr float TOFU_CATCH_UP_DISTANCE = 10.0f;
 
 // Preferred mounts per bot, loaded once at startup by LoadPreferredMounts()
 std::unordered_map<uint32, PreferredMountCache> CheckMountStateAction::mountCache;
@@ -500,7 +502,15 @@ bool CheckMountStateAction::ShouldDismountForMaster(Player* master) const
     bool isMasterMounted = master->IsMounted() || (masterInShapeshiftForm == FORM_FLIGHT ||
                                                    masterInShapeshiftForm == FORM_FLIGHT_EPIC ||
                                                    masterInShapeshiftForm == FORM_TRAVEL);
-    return !isMasterMounted && bot->IsMounted();
+    if (isMasterMounted || !bot->IsMounted())
+        return false;
+
+    // Tofu: a bot that follows rides on until it has caught up with its master (closer than TOFU_CATCH_UP_DISTANCE), so it is not left far behind on foot, pulling everything on its way; a bot that holds its spot (stay, or any strategy without follow) dismounts at once as stock. A target within dismount range still dismounts it first (Execute).
+    bool const follows = botAI->HasStrategy("follow", BOT_STATE_NON_COMBAT) && !botAI->HasStrategy("stay", BOT_STATE_NON_COMBAT);
+    if (follows && master->IsInWorld() && master->IsInMap(bot) && bot->GetExactDist(master) > TOFU_CATCH_UP_DISTANCE)
+        return false;
+
+    return true;
 }
 
 static bool BotCanUseFlyingMount(Player const* bot)
