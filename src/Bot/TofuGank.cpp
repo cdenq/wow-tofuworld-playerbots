@@ -233,6 +233,11 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     if (ganker->GetGroup() && victim->GetGroup() == ganker->GetGroup())
         return false;
 
+    // Gankers never hunt their own guildmates (the ganker guilds are cross-faction).
+    // Map gankers and assassins are in different guilds, so they still hunt each other.
+    if (ganker->GetGuildId() && victim->GetGuildId() == ganker->GetGuildId())
+        return false;
+
     uint32 const zoneId = victim->GetZoneId();
     uint32 const areaId = victim->GetAreaId();
     if (sPlayerbotAIConfig.IsPvpProhibited(zoneId, areaId))
