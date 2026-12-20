@@ -69,6 +69,10 @@ protected:
     Position BestPositionForRangedToFlee(Position pos, float radius);
     bool FleePosition(Position pos, float radius, uint32 minInterval = 1000);
     bool CheckLastFlee(float curAngle, std::list<FleeInfo>& infoList);
+    // Tofu: swimming to a target's depth. True when the bot and the target are both in water, at least one of them is under the surface, nothing pins the bot (vehicle, transport, flight), and the bot sees the target; the navmesh has no underwater volume, so a path ends on the surface or the bottom.
+    bool TofuSwimTogether(Unit* target);
+    // Tofu: swims straight to the point (swim flag on, no navmesh path) and records it as the last movement.
+    bool TofuSwimTo(uint32 mapId, float x, float y, float z, MovementPriority priority);
 
 protected:
     struct CheckAngle

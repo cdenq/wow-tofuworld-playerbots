@@ -34,6 +34,7 @@
 #include "Vehicle.h"
 #include "WaypointMovementGenerator.h"
 #include "G3D/Vector3.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
@@ -822,6 +823,17 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
     if (bot->GetExactDist(tx, ty, tz) <= distance)
         return false;
 
+    // Tofu: in water, swim straight to the target's depth (the path would end on the surface or the bottom).
+    if (TofuSwimTogether(target))
+    {
+        float const dist = bot->GetExactDist(tx, ty, tz);
+        float const keep = std::max(0.0f, distance - 0.5f) / dist;
+        float const dx = tx + (bot->GetPositionX() - tx) * keep;
+        float const dy = ty + (bot->GetPositionY() - ty) * keep;
+        float const dz = tz + (bot->GetPositionZ() - tz) * keep;
+        return TofuSwimTo(target->GetMapId(), dx, dy, dz, MovementPriority::MOVEMENT_COMBAT);
+    }
+
     PathGenerator path(bot);
     path.CalculatePath(tx, ty, tz, false);
     PathType type = path.GetPathType();
@@ -910,6 +922,41 @@ bool MovementAction::IsWaitingForLastMove(MovementPriority priority)
         return true;
 
     return false;
+}
+
+bool MovementAction::TofuSwimTogether(Unit* target)
+{
+    if (!target || !bot->IsAlive() || !target->IsInWorld() || !target->IsInMap(bot))
+        return false;
+    if (bot->IsFlying() || bot->GetVehicle() || bot->GetTransport() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
+        return false;
+    if (!bot->IsInWater() || !(target->IsInWater() || target->IsUnderWater()))
+        return false;
+    if (!bot->IsUnderWater() && !target->IsUnderWater())
+        return false;
+    return bot->IsWithinLOSInMap(target);
+}
+
+bool MovementAction::TofuSwimTo(uint32 mapId, float x, float y, float z, MovementPriority priority)
+{
+    if (!IsMovingAllowed() || IsDuplicateMove(x, y, z) || IsWaitingForLastMove(priority))
+        return false;
+
+    float const distance = bot->GetExactDist(x, y, z);
+    if (distance <= 0.01f)
+        return false;
+
+    if (bot->SetSwim(true))
+        bot->SendMovementFlagUpdate();
+    if (bot->IsSitState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+
+    DoMovePoint(bot, x, y, z, false, false);
+    float delay = IN_MILLISECONDS * MoveDelay(distance);
+    delay = std::clamp(delay - botAI->GetReactDelay(), 0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
+    AI_VALUE(LastMovement&, "last movement").Set(mapId, x, y, z, bot->GetOrientation(), delay, priority);
+    ClearIdleState();
+    return true;
 }
 
 bool MovementAction::IsMovingAllowed()

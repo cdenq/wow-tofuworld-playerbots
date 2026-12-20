@@ -224,6 +224,13 @@ bool FollowAction::Execute(Event /*event*/)
         if (Formation::IsNullLocation(loc) || loc.GetMapId() == MAPID_INVALID)
             return false;
 
+        // Tofu: under water the formation point sits on the surface or the bottom; swim to it at the master's depth.
+        if (master && TofuSwimTogether(master))
+        {
+            MovementPriority const swimPriority = botAI->GetState() == BOT_STATE_COMBAT ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL;
+            return TofuSwimTo(loc.GetMapId(), loc.GetPositionX(), loc.GetPositionY(), master->GetPositionZ(), swimPriority);
+        }
+
         MovementPriority priority = botAI->GetState() == BOT_STATE_COMBAT ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL;
         moved = MoveTo(loc.GetMapId(), loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(), false, false, false,
                        true, priority, true);
@@ -311,6 +318,21 @@ bool FollowAction::TofuFormationFollow(Unit* target, float range, float angle)
         return Follow(target);
 
     MotionMaster* mm = bot->GetMotionMaster();
+
+    // Tofu: under water the core follow path stays on the navmesh (surface or bottom); swim straight to the follow spot at the target's depth instead.
+    if (TofuSwimTogether(target))
+    {
+        float const reach = range + bot->GetCombatReach();
+        float const facing = target->GetOrientation() + angle;
+        float const x = target->GetPositionX() + reach * std::cos(facing);
+        float const y = target->GetPositionY() + reach * std::sin(facing);
+        float const z = target->GetPositionZ();
+        if (bot->GetExactDist(x, y, z) <= std::max(1.0f, range * 0.5f))
+            return false;
+        tofuFollowAngle = -1.0f;
+        return TofuSwimTo(target->GetMapId(), x, y, z, MovementPriority::MOVEMENT_NORMAL);
+    }
+
     if (mm->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
     {
         auto* current = static_cast<FollowMovementGenerator<Player>*>(mm->top());
