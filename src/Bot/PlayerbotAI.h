@@ -503,6 +503,8 @@ public:
     void RequestSpellInterrupt();
     void RemoveAura(std::string const name);
     void RemoveShapeshift();
+    // Tofu: a druid in a form (not flying in a flight form) leaves it before a spell it can cast only in caster form; returns true when it left a form.
+    bool TofuLeaveDruidFormFor(SpellInfo const* spellInfo);
     void WaitForSpellCast(Spell* spell);
     bool PlaySound(uint32 emote);
     bool PlayEmote(uint32 emote);

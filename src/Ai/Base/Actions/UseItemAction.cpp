@@ -220,6 +220,11 @@ bool UseItemAction::UseItem(Item* item, ObjectGuid goGuid, Item* itemTarget, Uni
         }
     }
 
+    // Tofu: a druid leaves its form when the item's spell works only in caster form (PlayerbotAI::TofuLeaveDruidFormFor).
+    for (uint8 i = 0; i < spellSlotLimit; ++i)
+        if (itemProto->Spells[i].SpellId > 0 && botAI->TofuLeaveDruidFormFor(sSpellMgr->GetSpellInfo(itemProto->Spells[i].SpellId)))
+            break;
+
     WorldPacket packet(CMSG_USE_ITEM);
     packet << bagIndex << slot << cast_count << spellId << item_guid << glyphIndex << castFlags;
 

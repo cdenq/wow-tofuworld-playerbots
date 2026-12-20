@@ -3832,6 +3832,8 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         return false;
     }
 
+    TofuLeaveDruidFormFor(spellInfo);
+
     Spell* spell = new Spell(bot, spellInfo, TRIGGERED_NONE);
 
     bool const isOpeningSpell =
@@ -4103,6 +4105,8 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
         SetNextCheckDelay(sPlayerbotAIConfig.GlobalCoolDown);
         return false;
     }
+
+    TofuLeaveDruidFormFor(spellInfo);
 
     Spell* spell = new Spell(bot, spellInfo, TRIGGERED_NONE);
 
@@ -5049,6 +5053,22 @@ bool PlayerbotAI::IsOpposing(Player* player) { return IsOpposing(player->getRace
 bool PlayerbotAI::IsOpposing(uint8 race1, uint8 race2)
 {
     return (IsAlliance(race1) && !IsAlliance(race2)) || (!IsAlliance(race1) && IsAlliance(race2));
+}
+
+// Tofu (2026-12-20): stock CanCastSpell treats SPELL_FAILED_NOT_SHAPESHIFT as castable, so a druid in a form retried a caster-only spell (a quest spell, a racial, an item's spell) forever. Only druids, only spells that work in caster form, never a form spell, never while flying.
+bool PlayerbotAI::TofuLeaveDruidFormFor(SpellInfo const* spellInfo)
+{
+    if (!spellInfo || bot->getClass() != CLASS_DRUID)
+        return false;
+    ShapeshiftForm const form = bot->GetShapeshiftForm();
+    if (form == FORM_NONE || spellInfo->HasAura(SPELL_AURA_MOD_SHAPESHIFT))
+        return false;
+    if ((form == FORM_FLIGHT || form == FORM_FLIGHT_EPIC) && bot->HasUnitMovementFlag(MOVEMENTFLAG_FLYING))
+        return false;
+    if (spellInfo->CheckShapeshift(form) == SPELL_CAST_OK || spellInfo->CheckShapeshift(FORM_NONE) != SPELL_CAST_OK)
+        return false;
+    bot->RemoveAurasByType(SPELL_AURA_MOD_SHAPESHIFT);
+    return true;
 }
 
 void PlayerbotAI::RemoveShapeshift()
