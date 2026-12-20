@@ -43,7 +43,7 @@ void GiveSharedQuestStarterItem(Player* bot, Quest const* quest)
     for (uint32 i = 0; i < QUEST_ITEM_OBJECTIVES_COUNT; ++i)
         if (quest->RequiredItemId[i] == itemId)
         {
-            bot->StoreNewItemInBestSlots(itemId, std::max<uint32>(quest->RequiredItemCount[i], 1));
+            TofuAutonomousAlt::StoreStacked(bot, itemId, std::max<uint32>(quest->RequiredItemCount[i], 1));
             return;
         }
 }
@@ -206,11 +206,17 @@ bool AcceptQuestShareAction::Execute(Event event)
 
     if (bot->CanAddQuest(qInfo, false))
     {
-        bot->AddQuest(qInfo, master);
-        GiveSharedQuestStarterItem(bot, qInfo);
-
-        if (bot->CanCompleteQuest(quest))
-            bot->CompleteQuest(quest);
+        // Tofu: a bot that holds its own item that starts this quest accepts it from that item, as the player did
+        // from his: the item's accept script runs and the core destroys the item unless the quest needs it.
+        if (Item* ownStarter = TofuAutonomousAlt::FindQuestStarterItem(bot, quest))
+            bot->AddQuestAndCheckCompletion(qInfo, ownStarter);
+        else
+        {
+            bot->AddQuest(qInfo, master);
+            GiveSharedQuestStarterItem(bot, qInfo);
+            if (bot->CanCompleteQuest(quest))
+                bot->CompleteQuest(quest);
+        }
 
         // Runsttren: did not add typeid switch from WorldSession::HandleQuestgiverAcceptQuestOpcode!
         // I think it's not needed, cause typeid should be TYPEID_PLAYER - and this one is not handled

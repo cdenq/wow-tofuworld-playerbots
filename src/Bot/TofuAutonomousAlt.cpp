@@ -6,6 +6,7 @@
 
 #include "TofuAutonomousAlt.h"
 
+#include "Bag.h"
 #include "BudgetValues.h"
 #include "CharacterCache.h"
 #include "Creature.h"
@@ -952,6 +953,33 @@ void SetHeldItemCheck(HeldItemCheck check)
 bool IsHeldItem(Player* bot, Item* item)
 {
     return g_HeldItemCheck && bot && item && g_HeldItemCheck(bot, item);
+}
+
+Item* StoreStacked(Player* bot, uint32 itemId, uint32 count)
+{
+    if (!bot || !itemId || !count)
+        return nullptr;
+    ItemPosCountVec dest;
+    if (bot->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, itemId, count) != EQUIP_ERR_OK)
+        return nullptr;
+    return bot->StoreNewItem(dest, itemId, true);
+}
+
+Item* FindQuestStarterItem(Player* bot, uint32 questId)
+{
+    if (!bot || !questId)
+        return nullptr;
+    auto const starts = [questId](Item* item)
+    { return item && item->GetTemplate() && item->GetTemplate()->StartQuest == questId; };
+    for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+        if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot); starts(item))
+            return item;
+    for (uint8 bag = INVENTORY_SLOT_BAG_START; bag < INVENTORY_SLOT_BAG_END; ++bag)
+        if (Bag* pBag = bot->GetBagByPos(bag))
+            for (uint32 slot = 0; slot < pBag->GetBagSize(); ++slot)
+                if (Item* item = pBag->GetItemByPos(slot); starts(item))
+                    return item;
+    return nullptr;
 }
 
 uint32 MultiboxAcceptFallbackMs()

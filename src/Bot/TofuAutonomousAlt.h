@@ -207,6 +207,17 @@ using HeldItemCheck = std::function<bool(Player* bot, Item* item)>;
 void SetHeldItemCheck(HeldItemCheck check);
 bool IsHeldItem(Player* bot, Item* item);
 
+// Items given to a bot by code (not bought through a vendor packet): stores count of itemId the way a vendor purchase
+// does (CanStoreNewItem with NULL_BAG, then StoreNewItem), so existing stacks in any bag (quivers and ammo pouches
+// included) are filled first, then free slots in any bag. Returns the stored item, or nullptr when it does not fit.
+// Player::StoreNewItemInBestSlots, used before, tries to equip the item and then stores it in the backpack only.
+Item* StoreStacked(Player* bot, uint32 itemId, uint32 count);
+
+// An item in the bot's backpack or bags that starts the quest (item_template.startquest), or nullptr. A quest
+// accepted from that item (AddQuestAndCheckCompletion with the item as giver) runs the item's accept script and
+// destroys the item unless the quest needs it to be turned in, as when a player accepts from his own item.
+Item* FindQuestStarterItem(Player* bot, uint32 questId);
+
 // A player's own bot (not a random bot) whose master is a real player in the same group. Such bots never drop quests
 // on their own (clean quest log, new rpg log organizing); they abandon only when the player abandons.
 bool IsAltWithRealPlayer(Player* bot);
