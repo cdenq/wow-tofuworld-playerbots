@@ -930,7 +930,7 @@ bool MovementAction::TofuSwimTogether(Unit* target)
         return false;
     if (bot->IsFlying() || bot->GetVehicle() || bot->GetTransport() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return false;
-    if (!bot->IsInWater() || !(target->IsInWater() || target->IsUnderWater()))
+    if (!bot->Unit::IsInWater() || !target->Unit::IsInWater())
         return false;
     if (!bot->IsUnderWater() && !target->IsUnderWater())
         return false;
