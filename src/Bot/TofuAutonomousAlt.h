@@ -179,6 +179,12 @@ bool IsMultiboxAlt(Player* bot);
 // whisper commands still work.
 bool LeavesQuestsToMultibox(Player* bot);
 
+// Group flights: mod-tofubots-adjustments sets this while its Flights.Enable is on. LeavesFlightsToTofuBots is then true
+// for a player's own bot (not a random bot or selfbot, its master a real player), and the stock taxi action does nothing
+// for it.
+void SetGroupFlights(bool enabled);
+bool LeavesFlightsToTofuBots(Player* bot);
+
 // The bots the module's multibox steps act on for this player: every playerbot in his party or raid, in world, whose
 // master he is and that passes IsMultiboxAlt. The quest tally of mod-tofubots-adjustments counts the same set.
 std::vector<Player*> MultiboxAltsOf(Player* main);

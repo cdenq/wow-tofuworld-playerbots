@@ -11,9 +11,18 @@
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
+#include "TofuAutonomousAlt.h"
 
 bool TaxiAction::Execute(Event event)
 {
+    // Tofu: mod-tofubots-adjustments' group flights fly a player's own bots with him (fares, checks, instant flight).
+    if (TofuAutonomousAlt::LeavesFlightsToTofuBots(bot))
+    {
+        if (event.getPacket().empty())
+            botAI->TellMaster("I take flight paths together with you: turn instant flight off at the flight master.");
+        return false;
+    }
+
     botAI->RemoveShapeshift();
 
     LastMovement& movement = context->GetValue<LastMovement&>("last taxi")->Get();

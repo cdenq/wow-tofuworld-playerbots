@@ -155,7 +155,8 @@ PlayerbotAI::PlayerbotAI(Player* bot)
       chatFilter(this),
       security(bot)  // reorder args - whipowill
 {
-    if (!bot->isTaxiCheater() && HasCheat((BotCheatMask::taxi)))
+    // Tofu: only bots on random bot accounts get the taxi cheat; altbots, autonomous alts, and selfbots fly to the stops they have learned.
+    if (!bot->isTaxiCheater() && HasCheat((BotCheatMask::taxi)) && sPlayerbotAIConfig.IsInRandomAccountList(bot->GetSession()->GetAccountId()))
         bot->SetTaxiCheater(true);
 
     for (uint8 i = 0; i < MAX_ACTIVITY_TYPE; i++)

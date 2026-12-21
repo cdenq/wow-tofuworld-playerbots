@@ -31,6 +31,7 @@
 #include "TravelMgr.h"
 
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <shared_mutex>
 #include <string>
@@ -895,6 +896,25 @@ bool LeavesQuestsToMultibox(Player* bot)
 {
     Settings const settings = GetSettings();
     return settings.multiboxEnable && settings.multiboxQuests && IsAltWithRealPlayer(bot);
+}
+
+namespace
+{
+std::atomic<bool> groupFlights{false};
+}
+
+void SetGroupFlights(bool enabled)
+{
+    groupFlights = enabled;
+}
+
+bool LeavesFlightsToTofuBots(Player* bot)
+{
+    PlayerbotAI* botAI = bot && groupFlights ? GET_PLAYERBOT_AI(bot) : nullptr;
+    if (!botAI || sRandomPlayerbotMgr.IsRandomBot(bot))
+        return false;
+    Player* master = botAI->GetMaster();
+    return master && master != bot && IsRealPlayer(master);
 }
 
 std::vector<Player*> MultiboxAltsOf(Player* main)

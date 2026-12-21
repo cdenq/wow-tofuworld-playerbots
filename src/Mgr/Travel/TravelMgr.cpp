@@ -4476,11 +4476,15 @@ std::vector<std::vector<uint32>> TravelMgr::GetOptimalFlightDestinations(Player*
 
         std::vector<uint32> usableNodes = GetFlightNodesInZone(pickedZone, bot->GetTeamId(), fromNode);
 
+        // Tofu: a bot without the taxi cheat flies only to stops it has learned (it learns the starting stop when it gets there).
+        auto const unknown = [bot, fromNode](uint32 node) { return node != fromNode && !bot->isTaxiCheater() && !bot->m_taxi.IsTaximaskNodeKnown(node); };
+        std::erase_if(usableNodes, unknown);
+
         if (!usableNodes.empty())
         {
             uint32 pickedNode = usableNodes[urand(0, usableNodes.size() - 1)];
             std::vector<uint32> path = sTravelNodeMap.FindTaxiPath(fromNode, pickedNode);
-            if (!path.empty())
+            if (!path.empty() && std::none_of(path.begin(), path.end(), unknown))
             {
                 validDestinations.push_back(std::move(path));
                 return validDestinations;
