@@ -951,7 +951,15 @@ bool MovementAction::TofuSwimTo(uint32 mapId, float x, float y, float z, Movemen
     if (bot->IsSitState())
         bot->SetStandState(UNIT_STAND_STATE_STAND);
 
-    DoMovePoint(bot, x, y, z, false, false);
+    // A straight line of three points: the core's point movement (and an escort path of two points) builds a navmesh path even without generatePath (MoveSplineInit::MoveTo with generatePath true), and under water that path ends on the bottom; three or more points are moved along as given.
+    Movement::PointsArray path = {
+        G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()),
+        G3D::Vector3((bot->GetPositionX() + x) / 2.0f, (bot->GetPositionY() + y) / 2.0f, (bot->GetPositionZ() + z) / 2.0f),
+        G3D::Vector3(x, y, z),
+    };
+    MotionMaster* mm = bot->GetMotionMaster();
+    mm->Clear();
+    mm->MoveSplinePath(&path);
     float delay = IN_MILLISECONDS * MoveDelay(distance);
     delay = std::clamp(delay - botAI->GetReactDelay(), 0.0f, static_cast<float>(sPlayerbotAIConfig.MaxWaitForMove));
     AI_VALUE(LastMovement&, "last movement").Set(mapId, x, y, z, bot->GetOrientation(), delay, priority);
