@@ -43,6 +43,13 @@ bool ResetAiAction::Execute(Event event)
                 return false;
             }
         }
+        // Tofu: a new group leader does not change whose bot this is, so a player's bot keeps its strategies.
+        else if (packet.GetOpcode() == SMSG_GROUP_SET_LEADER)
+        {
+            Player* master = botAI->GetMaster();
+            if (master && IsRealPlayer(master) && bot->GetGroup() && master->GetGroup() == bot->GetGroup())
+                return false;
+        }
     }
     if (Player* master = botAI->GetMaster())
     {
