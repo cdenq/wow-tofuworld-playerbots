@@ -208,6 +208,10 @@ bool BGJoinAction::gatherArenaTeam(ArenaType type)
 
 bool BGJoinAction::canJoinBg(BattlegroundQueueTypeId queueTypeId, BattlegroundBracketId bracketId)
 {
+    // Tofu: another module fills the battlegrounds, so random bots queue by themselves only for arenas.
+    if (!sPlayerbotAIConfig.RandomBotJoinBattlegrounds && !BattlegroundMgr::BGArenaType(queueTypeId))
+        return false;
+
     // check if bot can join this bracket for the specific Battleground/Arena type
     BattlegroundTypeId bgTypeId = BattlegroundMgr::BGTemplateId(queueTypeId);
 

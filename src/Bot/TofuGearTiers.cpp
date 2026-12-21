@@ -109,6 +109,10 @@ uint32 PickWeighted(uint32 const* weights, uint32 count, uint32 roll)
     return count - 1;
 }
 
+// ScopedTier: the bot (GUID counter) and tier in force on this thread, 0 for none.
+thread_local ObjectGuid::LowType scopedGuid = 0;
+thread_local uint32 scopedTier = 0;
+
 Tier const& TierData(uint32 tier) { return settings.tiers[std::clamp<uint32>(tier, 1, TofuGearTiers::TIER_COUNT) - 1]; }
 }  // namespace
 
@@ -158,8 +162,25 @@ bool Enabled() { return settings.enabled; }
 
 bool RegearOnLogin() { return settings.enabled && settings.regearOnLogin; }
 
+std::vector<uint32> Weights() { return {settings.tierWeights.begin(), settings.tierWeights.end()}; }
+
+ScopedTier::ScopedTier(Player* bot, uint32 tier)
+{
+    scopedGuid = bot && tier ? bot->GetGUID().GetCounter() : 0;
+    scopedTier = scopedGuid ? std::min(tier, TIER_COUNT) : 0;
+}
+
+ScopedTier::~ScopedTier()
+{
+    scopedGuid = 0;
+    scopedTier = 0;
+}
+
 uint32 TierOf(Player* bot)
 {
+    if (scopedTier && bot && bot->GetGUID().GetCounter() == scopedGuid)
+        return scopedTier;
+
     if (!settings.enabled || !bot)
         return 0;
 

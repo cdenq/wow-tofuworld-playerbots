@@ -1700,6 +1700,10 @@ Playerbots.AutoTeleportForLevel = 1
 # Enable battlegrounds/arenas for randombots
 Playerbots.RandomBotJoinBG = 1
 
+# Tofu: with RandomBotJoinBG = 1, whether random bots also queue by themselves for battlegrounds. 0 leaves them only the arena queues, for when mod-dungeon-clear fills the battlegrounds (DungeonClear.BgQueueFill.Enable = 1).
+# Default: 1 (stock)
+Playerbots.RandomBotJoinBattlegrounds = 1
+
 # Allow players to command random bots with no player master on their own team in the same battleground or arena.
 # Every such player gets the command access of a master without becoming the bot's master,
 # so the bot keeps playing the battleground.

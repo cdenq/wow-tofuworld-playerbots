@@ -44,6 +44,20 @@ std::vector<int32> SearchOrder(int32 rolled);
 uint32 LevelLag(uint32 tier);
 
 bool AllowsEnchants(uint32 tier);
+
+// How many of 100 (or whatever the five add up to) bots get each tier, tier 1 first: Playerbots.TofuGearTiers.Weights.
+std::vector<uint32> Weights();
+
+// While it lives, TierOf returns `tier` for this bot, whatever kind of bot it is and also with the feature off, on this
+// thread only. For a module that gears a class bot by a tier it picked: hold one around the PlayerbotFactory calls.
+class ScopedTier
+{
+public:
+    ScopedTier(Player* bot, uint32 tier);
+    ~ScopedTier();
+    ScopedTier(ScopedTier const&) = delete;
+    ScopedTier& operator=(ScopedTier const&) = delete;
+};
 }  // namespace TofuGearTiers
 
 #endif

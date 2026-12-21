@@ -255,6 +255,7 @@ public:
     uint32 GuildRepliesRate;
 
     bool RandomBotJoinBG;
+    bool RandomBotJoinBattlegrounds;  // Tofu: with RandomBotJoinBG on, false leaves random bots only the arena queues
     bool RandomBotAutoJoinBG;
 
     std::string RandomBotAutoJoinICBrackets;

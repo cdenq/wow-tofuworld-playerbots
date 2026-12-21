@@ -410,6 +410,8 @@ bool PlayerbotAIConfig::Initialize()
     GuildRepliesRate = sConfigMgr->GetOption<int32>("Playerbots.GuildRepliesRate", 100);                 // 0-100
 
     RandomBotJoinBG = sConfigMgr->GetOption<bool>("Playerbots.RandomBotJoinBG", true);
+    // Tofu
+    RandomBotJoinBattlegrounds = sConfigMgr->GetOption<bool>("Playerbots.RandomBotJoinBattlegrounds", true);
     RandomBotAutoJoinBG = sConfigMgr->GetOption<bool>("Playerbots.RandomBotAutoJoinBG", false);
 
     RandomBotAutoJoinArenaBracket = sConfigMgr->GetOption<int32>("Playerbots.RandomBotAutoJoinArenaBracket", 14);
