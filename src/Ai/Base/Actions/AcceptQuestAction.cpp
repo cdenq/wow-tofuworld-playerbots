@@ -209,7 +209,14 @@ bool AcceptQuestShareAction::Execute(Event event)
         // Tofu: a bot that holds its own item that starts this quest accepts it from that item, as the player did
         // from his: the item's accept script runs and the core destroys the item unless the quest needs it.
         if (Item* ownStarter = TofuAutonomousAlt::FindQuestStarterItem(bot, quest))
+        {
+            uint32 const starterId = ownStarter->GetEntry();
+            uint32 const held = bot->GetItemCount(starterId, false);
             bot->AddQuestAndCheckCompletion(qInfo, ownStarter);
+            bool const usedUp = bot->GetItemCount(starterId, false) < held;
+            LOG_INFO("playerbots", "{} accepted shared quest {} from its own starter item {} ({})", bot->GetName(),
+                     quest, starterId, usedUp ? "used up" : "kept, the quest needs it");
+        }
         else
         {
             bot->AddQuest(qInfo, master);
