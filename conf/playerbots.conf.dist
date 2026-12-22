@@ -427,7 +427,7 @@ Playerbots.TooCloseDistance = 5.0
 Playerbots.MeleeDistance = 0.75
 Playerbots.FollowDistance = 1.5
 
-# Tofu: spacing in yards between bots, and between bots and their master, in the out-of-combat formations near, chaos, line, shield, and arrow (also the slot tolerance: a bot moves when it is more than half the spacing from its slot, or within three quarters of the spacing of its master). 0 uses FollowDistance.
+# Tofu: spacing in yards between bots, and between bots and their master, in every out-of-combat formation but melee (also the slot tolerance: a bot moves when it is more than half the spacing from its slot, or within three quarters of the spacing of its master). 0 uses FollowDistance.
 Playerbots.FormationSpacing = 0.0
 
 # Tofu: multiplies the formation spacing while the master or the bot rides a mount or is in travel or flight form, so mounted bots keep clear of each other and of the master's camera. 1.0 keeps the on-foot spacing.
