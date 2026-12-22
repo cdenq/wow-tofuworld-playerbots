@@ -206,6 +206,17 @@ bool FollowAction::Execute(Event /*event*/)
     }
     // end unified transport handling
 
+    // Tofu: the core's follow stops for an owner that is not alive and the formations leave the dead out, so a ghost runs to a point behind its master, as a corpse run does.
+    if (!bot->IsAlive() && master && master->IsInWorld() && botAI->HasGameClientMaster())
+    {
+        if (!bot->HasPlayerFlag(PLAYER_FLAGS_GHOST) || master->GetMapId() != bot->GetMapId())
+            return false;
+        float const behind = master->GetOrientation() + static_cast<float>(M_PI);
+        float const x = master->GetPositionX() + sPlayerbotAIConfig.FollowDistance * std::cos(behind);
+        float const y = master->GetPositionY() + sPlayerbotAIConfig.FollowDistance * std::sin(behind);
+        return MoveTo(master->GetMapId(), x, y, master->GetPositionZ());
+    }
+
     bool moved = false;
     Unit* tofuTarget = nullptr;
     float tofuRange = 0.0f;
@@ -285,6 +296,10 @@ bool FollowAction::isUseful()
         if (fTarget->GetGUID() == bot->GetGUID())
             return false;
     }
+
+    // Tofu: a ghost has no place in the formations; it only stays near its master (Execute).
+    if (!bot->IsAlive() && botAI->GetMaster() && botAI->HasGameClientMaster())
+        return botAI->GetMaster()->GetMapId() == bot->GetMapId() && bot->GetExactDist(botAI->GetMaster()) > sPlayerbotAIConfig.FollowDistance + 3.0f;
 
     float distance = 0.f;
     if (!target.empty())
@@ -366,6 +381,10 @@ bool FollowAction::CanDeadFollow(Unit* target)
     // In battleground, wait for spirit healer
     if (bot->InBattleground() && !bot->IsAlive())
         return false;
+
+    // Tofu: a ghost with a player for a master follows him, alive or not (stock kept it from following a living master; whether it runs to its corpse instead is up to the actions above follow).
+    if (!bot->IsAlive() && bot->HasPlayerFlag(PLAYER_FLAGS_GHOST) && botAI->HasGameClientMaster())
+        return true;
 
     // Move to corpse when dead and player is alive or not a ghost.
     if (!bot->IsAlive() && (target->IsAlive() || !target->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_GHOST)))
