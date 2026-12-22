@@ -26,6 +26,8 @@ public:
     virtual float GetMaxDistance() { return sPlayerbotAIConfig.FollowDistance; }
     // Tofu: true when the formation moves the bot with the core's continuous follow (MoveFollow) instead of walking it to GetLocation; fills the unit to follow, the range, and the angle from that unit's facing.
     virtual bool TofuFollowParams(Unit*& /*target*/, float& /*range*/, float& /*angle*/) { return false; }
+    // Tofu: true while the formation wants the bot to stand where it is until it gives another place, so a core follow left running by another formation has to end.
+    virtual bool TofuStandsStill() { return false; }
     static WorldLocation NullLocation;
     static bool IsNullLocation(WorldLocation const& loc);
 

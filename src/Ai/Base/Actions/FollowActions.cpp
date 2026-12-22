@@ -217,6 +217,14 @@ bool FollowAction::Execute(Event /*event*/)
         return MoveTo(master->GetMapId(), x, y, master->GetPositionZ());
     }
 
+    // Tofu: the core follow of the formation before (single) runs until something ends it.
+    if (formation->TofuStandsStill() && bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+    {
+        bot->GetMotionMaster()->Clear();
+        bot->StopMoving();
+        return true;
+    }
+
     bool moved = false;
     Unit* tofuTarget = nullptr;
     float tofuRange = 0.0f;
@@ -300,6 +308,10 @@ bool FollowAction::isUseful()
     // Tofu: a ghost has no place in the formations; it only stays near its master (Execute).
     if (!bot->IsAlive() && botAI->GetMaster() && botAI->HasGameClientMaster())
         return botAI->GetMaster()->GetMapId() == bot->GetMapId() && bot->GetExactDist(botAI->GetMaster()) > sPlayerbotAIConfig.FollowDistance + 3.0f;
+
+    // Tofu: Execute ends the leftover core follow.
+    if (formation->TofuStandsStill() && bot->GetMotionMaster()->GetCurrentMovementGeneratorType() == FOLLOW_MOTION_TYPE)
+        return true;
 
     float distance = 0.f;
     if (!target.empty())

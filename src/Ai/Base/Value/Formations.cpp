@@ -200,6 +200,17 @@ WorldLocation MoveAheadFormation::GetLocation()
     if (Formation::IsNullLocation(loc))
         return loc;
 
+    // Tofu: a riding bot gets off only within 10 yards of a master on foot (TOFU_CATCH_UP_DISTANCE and the riding table of mod-tofubots-adjustments), so until it is off, a place farther out is pulled in to him.
+    float constexpr PULL_FROM = 7.5f;
+    float constexpr PULL_TO = 6.0f;
+    if (!bot->GetVehicle() && TofuIsRiding(bot) && !TofuIsRiding(master) &&
+        master->GetExactDist2d(loc.GetPositionX(), loc.GetPositionY()) > PULL_FROM)
+    {
+        float const side = master->GetAngle(loc.GetPositionX(), loc.GetPositionY());
+        loc = TofuCollide(master->GetPositionX() + std::cos(side) * PULL_TO,
+                          master->GetPositionY() + std::sin(side) * PULL_TO, master->GetPositionZ());
+    }
+
     float x = loc.GetPositionX();
     float y = loc.GetPositionY();
     float z = loc.GetPositionZ();
@@ -444,7 +455,7 @@ private:
 class LineFormation : public MoveAheadFormation
 {
 public:
-    LineFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "line") {}
+    LineFormation(PlayerbotAI* botAI, std::string const name = "line") : MoveAheadFormation(botAI, name) {}
 
     // Tofu: a row through the master across his facing with the middle left free for him (two bots each side), more rows of five behind him; before, a bot's slot was the master's own spot when the group had an even number of members, and extra rows went in front of him.
     WorldLocation GetLocationInternal() override
@@ -470,10 +481,97 @@ public:
         }
 
         return TofuRowLocation(players, true, 5, master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(),
-                               master->GetOrientation(), GetSpacing(), 0.0f, 1.0f);
+                               master->GetOrientation(), GetRowSpacing(), 0.0f, 1.0f);
     }
 
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
+
+protected:
+    virtual float GetRowSpacing() { return GetSpacing(); }
+};
+
+// Tofu: the line rows with every bot 8 yards from the next, on foot and riding.
+class GridFormation : public LineFormation
+{
+public:
+    GridFormation(PlayerbotAI* botAI) : LineFormation(botAI, "grid") {}
+
+protected:
+    float GetRowSpacing() override { return std::max(GRID_SPACING, GetSpacing()); }
+
+private:
+    static constexpr float GRID_SPACING = 8.0f;
+};
+
+// Tofu: two groups: tanks and melee in rows of five with the master in the middle of the first one, ranged and healers in rows of five 20 yards behind him.
+class SplitFormation : public MoveAheadFormation
+{
+public:
+    SplitFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "split") {}
+
+    WorldLocation GetLocationInternal() override
+    {
+        Player* master = GetMaster();
+        if (!master)
+            return Formation::NullLocation;
+
+        std::vector<Player*> front;
+        std::vector<Player*> back;
+        for (Player* member : GetFollowersByRole())
+            (IsBack(member) ? back : front).push_back(member);
+
+        uint32 constexpr PER_ROW = 5;
+        bool const isBack = IsBack(bot);
+        float const spacing = GetSpacing();
+        // The front group's rows, the master's place included, never reach the back group.
+        float const frontRows = static_cast<float>((front.size() + PER_ROW) / PER_ROW);
+        float const depth = isBack ? std::max(BACK_DISTANCE / spacing, frontRows + 1.0f) : 0.0f;
+        return TofuRowLocation(isBack ? back : front, !isBack, PER_ROW, master->GetPositionX(), master->GetPositionY(),
+                               master->GetPositionZ(), master->GetOrientation(), spacing, depth, 1.0f);
+    }
+
+    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+
+private:
+    static constexpr float BACK_DISTANCE = 20.0f;
+
+    static bool IsBack(Player* player) { return TofuRoleOrder(player) >= 2; }
+};
+
+// Tofu: every bot hangs far back: it stands still until the master is more than 25 yards away, then closes up to 20 yards on its own side of him, so he can look around, turn, and walk back toward it without moving it. In the air and in vehicles, which move with the core follow, its place is straight behind him.
+class HangBackFormation : public MoveAheadFormation
+{
+public:
+    HangBackFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "hangback") {}
+
+    WorldLocation GetLocationInternal() override
+    {
+        Player* master = GetMaster();
+        if (!ValidateTargetContext(master, bot))
+            return Formation::NullLocation;
+
+        if (!TofuStandsStill())
+            return TofuOffsetLocation(0.0f, CLOSE_UP_DISTANCE);
+
+        if (bot->GetExactDist2d(master) <= LEASH_DISTANCE)
+            return WorldLocation(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+
+        float const side = master->GetAngle(bot);
+        return TofuCollide(master->GetPositionX() + std::cos(side) * CLOSE_UP_DISTANCE,
+                           master->GetPositionY() + std::sin(side) * CLOSE_UP_DISTANCE, master->GetPositionZ());
+    }
+
+    float GetMaxDistance() override { return TofuStandsStill() ? 1.0f : GetSlotMaxDistance(); }
+
+    bool TofuStandsStill() override
+    {
+        Player* master = GetMaster();
+        return !bot->GetVehicle() && !bot->IsFlying() && !(master && master->IsFlying());
+    }
+
+private:
+    static constexpr float LEASH_DISTANCE = 25.0f;
+    static constexpr float CLOSE_UP_DISTANCE = 20.0f;
 };
 
 // Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, with no second row however many bots there are; the gap between bots shrinks as the row grows so it stays as wide as a four-bot row (two spacings each side), down to 0.4 x spacing, after which the row grows again.
@@ -698,6 +796,27 @@ bool FormationValue::Load(std::string const formation)
 
         value = new ArrowFormation(botAI);
     }
+    else if (formation == "hangback")  // Tofu
+    {
+        if (value)
+            delete value;
+
+        value = new HangBackFormation(botAI);
+    }
+    else if (formation == "split")  // Tofu
+    {
+        if (value)
+            delete value;
+
+        value = new SplitFormation(botAI);
+    }
+    else if (formation == "grid")  // Tofu
+    {
+        if (value)
+            delete value;
+
+        value = new GridFormation(botAI);
+    }
     else if (formation == "row")  // Tofu
     {
         if (value)
@@ -760,7 +879,7 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, circle, melee");
+            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, circle, split, grid, hangback, melee");
         return false;
     }
 
