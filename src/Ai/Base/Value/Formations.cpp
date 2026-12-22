@@ -11,6 +11,7 @@
 #include "ServerFacade.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 WorldLocation Formation::NullLocation = WorldLocation();
@@ -319,7 +320,7 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }
 };
 
-// Tofu: rows by role: the tanks in the master's row with his spot free in the middle, then the melee one spacing behind, then the ranged and the healers; each row centred, at most five per row, overflow rows behind their own.
+// Tofu: rows by role, front to back: tanks, melee, then ranged and healers; the master stands in the middle of the first row of his own role, so tanks are in front of him unless he tanks. Each row centred, at most five per row, overflow rows behind their own.
 class RanksFormation : public MoveAheadFormation
 {
 public:
@@ -331,40 +332,37 @@ public:
         if (!master)
             return Formation::NullLocation;
 
-        std::vector<Player*> tanks;
-        std::vector<Player*> melee;
-        std::vector<Player*> back;
+        std::array<std::vector<Player*>, 3> ranks;
         for (Player* member : GetFollowers())
-        {
-            if (PlayerbotAI::IsTank(member))
-                tanks.push_back(member);
-            else if (PlayerbotAI::IsHeal(member) || PlayerbotAI::IsRanged(member))
-                back.push_back(member);
-            else
-                melee.push_back(member);
-        }
+            ranks[RankOf(member)].push_back(member);
 
         uint32 constexpr PER_ROW = 5;
-        uint32 const tankOverflow = tanks.size() > PER_ROW - 1 ? tanks.size() - (PER_ROW - 1) : 0;
-        uint32 const tankRows = 1 + (tankOverflow + PER_ROW - 1) / PER_ROW;
-        uint32 const meleeRows = (melee.size() + PER_ROW - 1) / PER_ROW;
-        float const spacing = GetSpacing();
-        float const x = master->GetPositionX();
-        float const y = master->GetPositionY();
-        float const z = master->GetPositionZ();
-        float const o = master->GetOrientation();
+        uint32 const masterRank = RankOf(master);
+        uint32 const botRank = RankOf(bot);
+        uint32 row = 0;
+        uint32 masterRow = 0;
+        uint32 botRow = 0;
+        for (uint32 rank = 0; rank < ranks.size(); ++rank)
+        {
+            if (rank == masterRank)
+                masterRow = row;
+            if (rank == botRank)
+                botRow = row;
 
-        if (std::find(tanks.begin(), tanks.end(), bot) != tanks.end())
-            return TofuRowLocation(tanks, true, PER_ROW, x, y, z, o, spacing, 0.0f, 1.0f);
+            uint32 const people = static_cast<uint32>(ranks[rank].size()) + (rank == masterRank ? 1 : 0);
+            row += (people + PER_ROW - 1) / PER_ROW;
+        }
 
-        if (std::find(melee.begin(), melee.end(), bot) != melee.end())
-            return TofuRowLocation(melee, false, PER_ROW, x, y, z, o, spacing, static_cast<float>(tankRows), 1.0f);
-
-        return TofuRowLocation(back, false, PER_ROW, x, y, z, o, spacing, static_cast<float>(tankRows + meleeRows),
-                               1.0f);
+        float const depth = static_cast<float>(botRow) - static_cast<float>(masterRow);
+        return TofuRowLocation(ranks[botRank], botRank == masterRank, PER_ROW, master->GetPositionX(),
+                               master->GetPositionY(), master->GetPositionZ(), master->GetOrientation(), GetSpacing(),
+                               depth, 1.0f);
     }
 
     float GetMaxDistance() override { return GetSlotMaxDistance(); }
+
+private:
+    static uint32 RankOf(Player* player) { return std::min<uint32>(TofuRoleOrder(player), 2); }
 };
 
 class NearFormation : public MoveAheadFormation
@@ -518,55 +516,6 @@ private:
 
         return std::max(0.4f * spacing, spacing * 2.0f / static_cast<float>(perSide));
     }
-};
-
-class ShieldFormation : public MoveFormation
-{
-public:
-    ShieldFormation(PlayerbotAI* botAI) : MoveFormation(botAI, "shield") {}
-
-    // Tofu: the master's row (tanks when he tanks, else everyone else) runs through him with the middle free; the other row is one spacing in front (tanks) or behind (the rest), centred, overflow rows of five further out; before, an even tank row was pushed sideways by half of TooCloseDistance and overflow rows went in front.
-    WorldLocation GetLocation() override
-    {
-        Group* group = bot->GetGroup();
-        if (!group)
-            return Formation::NullLocation;
-
-        Player* master = GetMaster();
-        if (!master)
-            return Formation::NullLocation;
-
-        float const spacing = GetSpacing();
-        float x = master->GetPositionX();
-        float y = master->GetPositionY();
-        float z = master->GetPositionZ();
-        float orientation = master->GetOrientation();
-
-        std::vector<Player*> tanks;
-        std::vector<Player*> dps;
-
-        for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-        {
-            Player* member = gref->GetSource();
-            if (!member || member == master)
-                continue;
-
-            if (PlayerbotAI::IsTank(member))
-                tanks.push_back(member);
-            else
-                dps.push_back(member);
-        }
-
-        bool const masterTank = PlayerbotAI::IsTank(master);
-        if (PlayerbotAI::IsTank(bot))
-            return masterTank ? TofuRowLocation(tanks, true, 5, x, y, z, orientation, spacing, 0.0f, -1.0f)
-                              : TofuRowLocation(tanks, false, 5, x, y, z, orientation, spacing, -1.0f, -1.0f);
-
-        return masterTank ? TofuRowLocation(dps, false, 5, x, y, z, orientation, spacing, 1.0f, 1.0f)
-                          : TofuRowLocation(dps, true, 5, x, y, z, orientation, spacing, 0.0f, 1.0f);
-    }
-
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
 // Tofu: the near fan, always four spacings out however many bots there are (twice the near radius); before, a bot within FarDistance of the master stayed where it was, so switching from near changed nothing.
@@ -742,13 +691,6 @@ bool FormationValue::Load(std::string const formation)
 
         value = new LineFormation(botAI);
     }
-    else if (formation == "shield")
-    {
-        if (value)
-            delete value;
-
-        value = new ShieldFormation(botAI);
-    }
     else if (formation == "arrow")
     {
         if (value)
@@ -818,7 +760,7 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, shield, circle, melee");
+            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, circle, melee");
         return false;
     }
 
