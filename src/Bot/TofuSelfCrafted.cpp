@@ -871,7 +871,8 @@ bool UpdateCrafting(PlayerbotAI* botAI, bool atStation)
             state.nextLearn = now ? now : 1;
         }
     }
-    if (learn)
+    // Tofu: not while grouped with its player, who trains his bots' professions by command.
+    if (learn && !IsMultiboxAlt(bot))
         LearnProfessions(bot);
 
     // Tofu: the goal search (item usage per gear recipe, reagent chains) runs on a copy outside g_CraftMutex, which

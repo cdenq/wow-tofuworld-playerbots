@@ -13,10 +13,16 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ReputationMgr.h"
+#include "TofuAutonomousAlt.h"
 #include "Trainer.h"
 
 bool TrainerAction::Execute(Event event)
 {
+    // Tofu: a packet means the master only talked to the trainer (a quest, his own training). His bots then neither list
+    // prices nor train here; the "trainer" command carries no packet and still works.
+    if (!event.getPacket().empty() && TofuAutonomousAlt::LeavesTrainingToMultibox(bot))
+        return false;
+
     std::string const param = event.getParam();
 
     Creature* target = GetCreatureTarget();

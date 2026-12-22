@@ -898,6 +898,12 @@ bool LeavesQuestsToMultibox(Player* bot)
     return settings.multiboxEnable && settings.multiboxQuests && IsAltWithRealPlayer(bot);
 }
 
+bool LeavesTrainingToMultibox(Player* bot)
+{
+    Settings const settings = GetSettings();
+    return settings.multiboxEnable && settings.multiboxTraining && IsAltWithRealPlayer(bot);
+}
+
 namespace
 {
 std::atomic<bool> groupFlights{false};

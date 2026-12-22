@@ -100,8 +100,9 @@ void AutoMaintenanceOnLevelupAction::LearnSpells(std::ostringstream* out)
     else if (autonomousAlt)
     {
         TofuAutonomousAlt::LearnClassTrainerSpells(bot);
-        // Self Crafted alts also learn their professions, ranks, and trainer recipes, paying the trainer cost.
-        if (TofuAutonomousAlt::IsSelfCrafted(bot))
+        // Self Crafted alts also learn their professions, ranks, and trainer recipes, paying the trainer cost; not while
+        // grouped with their player, who trains professions by command.
+        if (TofuAutonomousAlt::IsSelfCrafted(bot) && !TofuAutonomousAlt::IsMultiboxAlt(bot))
             TofuAutonomousAlt::LearnProfessions(bot);
     }
     else if (TofuAutonomousAlt::IsMultiboxAlt(bot) && TofuAutonomousAlt::GetSettings().multiboxTraining)

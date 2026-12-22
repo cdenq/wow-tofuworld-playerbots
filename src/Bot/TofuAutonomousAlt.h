@@ -179,6 +179,10 @@ bool IsMultiboxAlt(Player* bot);
 // whisper commands still work.
 bool LeavesQuestsToMultibox(Player* bot);
 
+// True for the same bots while multibox training is on: the stock trainer action then ignores its master merely talking to
+// a trainer (multibox trains class spells when he opens his class trainer's window; everything else is trained on command).
+bool LeavesTrainingToMultibox(Player* bot);
+
 // Group flights: mod-tofubots-adjustments sets this while its Flights.Enable is on. LeavesFlightsToTofuBots is then true
 // for a player's own bot (not a random bot or selfbot, its master a real player), and the stock taxi action does nothing
 // for it.
