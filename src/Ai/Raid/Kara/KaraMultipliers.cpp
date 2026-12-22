@@ -226,7 +226,7 @@ float ManaWarpSaveStunsMultiplier::GetValue(Action* action)
             break;
     }
 
-    if (!isStun && (bot->getRace() != RACE_TAUREN || !dynamic_cast<CastWarStompAction*>(action)))
+    if (!isStun && !dynamic_cast<CastWarStompAction*>(action))
         return 1.0f;
 
     uint32 const manaWarpEntry = Id(KaraNpcs::NPC_MANA_WARP);

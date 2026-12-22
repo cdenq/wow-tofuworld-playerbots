@@ -188,6 +188,8 @@ inline constexpr float MANA_WARP_STUN_HEALTH_PCT = 20.0f;
 // At or below this, a DPS bot with a stun casts nothing else while targeting a Mana Warp, so its
 // global cooldown is free at 20%. Rogues and cat druids first build combo points.
 inline constexpr float MANA_WARP_STAND_BY_HEALTH_PCT = 30.0f;
+// Tofu: known by spell, not by race, because mod-racial-trait-swap can give it to any race.
+inline constexpr uint32 SPELL_RACIAL_WAR_STOMP = 20549;
 // War Stomp has a 0.5s cast; other stunners leave its warp alone until it lands.
 inline constexpr uint32 WAR_STOMP_CAST_MS = 500;
 inline constexpr uint32 WAR_STOMP_CLAIM_MS = WAR_STOMP_CAST_MS + 200;

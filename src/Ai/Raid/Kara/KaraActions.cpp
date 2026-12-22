@@ -130,7 +130,7 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
         return botAI->CanCastSpell(spell, warp) && botAI->CastSpell(spell, warp);
     };
 
-    // The warp is within the bot's stun reach, but a Tauren's reach is War Stomp's, so melee stuns
+    // The warp is within the bot's stun reach, but with War Stomp the reach is War Stomp's, so melee stuns
     // still test melee range: CanCastSpell passes targets out of range, and a failed cast still
     // turns the bot.
     bool const inMeleeRange = bot->IsWithinMeleeRange(warp);
@@ -165,7 +165,7 @@ bool ManaWarpCastStunSpellAction::Execute(Event /*event*/)
     if (stunned)
         return true;
 
-    if (bot->getRace() != RACE_TAUREN || bot->GetExactDist(warp) > WAR_STOMP_RADIUS)
+    if (!bot->HasSpell(SPELL_RACIAL_WAR_STOMP) || bot->GetExactDist(warp) > WAR_STOMP_RADIUS)
         return false;
 
     // Too late if Warp Breach would finish before War Stomp lands.

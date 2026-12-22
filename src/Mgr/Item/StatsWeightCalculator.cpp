@@ -36,6 +36,13 @@ constexpr uint32 SPELL_SHADOW_FOCUS = 15835;
 constexpr uint32 SPELL_ARCANE_FOCUS = 12840;
 
 // Racial weapon specializations, expertise in points, ranged crit in percent
+// Tofu: known by spell, not by race, because mod-racial-trait-swap gives a bot another race's racials
+constexpr uint32 SPELL_RACIAL_ORC_AXE_SPECIALIZATION = 20574;
+constexpr uint32 SPELL_RACIAL_HUMAN_SWORD_SPECIALIZATION = 20597;
+constexpr uint32 SPELL_RACIAL_HUMAN_MACE_SPECIALIZATION = 20864;
+constexpr uint32 SPELL_RACIAL_DWARF_MACE_SPECIALIZATION = 59224;
+constexpr uint32 SPELL_RACIAL_DWARF_GUN_SPECIALIZATION = 20595;
+constexpr uint32 SPELL_RACIAL_TROLL_BOW_SPECIALIZATION = 26290;
 constexpr float RACIAL_EXPERTISE_ORC_AXE_FIST = 5.0f;
 constexpr float RACIAL_EXPERTISE_HUMAN_SWORD_MACE = 3.0f;
 constexpr float RACIAL_EXPERTISE_DWARF_MACE = 5.0f;
@@ -1132,26 +1139,32 @@ void StatsWeightCalculator::ApplyRacialWeaponBonus(ItemTemplate const* proto)
     float expertisePoints = 0.0f;
     float critPct = 0.0f;
 
-    switch (player_->getRace(true))
+    switch (subClass)
     {
-        case RACE_ORC:  // Orc Axe Specialization
-            if (subClass == ITEM_SUBCLASS_WEAPON_AXE || subClass == ITEM_SUBCLASS_WEAPON_AXE2 ||
-                subClass == ITEM_SUBCLASS_WEAPON_FIST)
+        case ITEM_SUBCLASS_WEAPON_AXE:
+        case ITEM_SUBCLASS_WEAPON_AXE2:
+        case ITEM_SUBCLASS_WEAPON_FIST:
+            if (player_->HasSpell(SPELL_RACIAL_ORC_AXE_SPECIALIZATION))
                 expertisePoints = RACIAL_EXPERTISE_ORC_AXE_FIST;
             break;
-        case RACE_HUMAN:  // Human Sword & Mace Specialization
-            if (subClass == ITEM_SUBCLASS_WEAPON_SWORD || subClass == ITEM_SUBCLASS_WEAPON_SWORD2 ||
-                subClass == ITEM_SUBCLASS_WEAPON_MACE || subClass == ITEM_SUBCLASS_WEAPON_MACE2)
+        case ITEM_SUBCLASS_WEAPON_SWORD:
+        case ITEM_SUBCLASS_WEAPON_SWORD2:
+            if (player_->HasSpell(SPELL_RACIAL_HUMAN_SWORD_SPECIALIZATION))
                 expertisePoints = RACIAL_EXPERTISE_HUMAN_SWORD_MACE;
             break;
-        case RACE_DWARF:  // Dwarf Mace Specialization + Gun Specialization
-            if (subClass == ITEM_SUBCLASS_WEAPON_MACE || subClass == ITEM_SUBCLASS_WEAPON_MACE2)
+        case ITEM_SUBCLASS_WEAPON_MACE:
+        case ITEM_SUBCLASS_WEAPON_MACE2:
+            if (player_->HasSpell(SPELL_RACIAL_DWARF_MACE_SPECIALIZATION))
                 expertisePoints = RACIAL_EXPERTISE_DWARF_MACE;
-            else if (subClass == ITEM_SUBCLASS_WEAPON_GUN)
+            else if (player_->HasSpell(SPELL_RACIAL_HUMAN_MACE_SPECIALIZATION))
+                expertisePoints = RACIAL_EXPERTISE_HUMAN_SWORD_MACE;
+            break;
+        case ITEM_SUBCLASS_WEAPON_GUN:
+            if (player_->HasSpell(SPELL_RACIAL_DWARF_GUN_SPECIALIZATION))
                 critPct = RACIAL_CRIT_PCT_DWARF_GUN;
             break;
-        case RACE_TROLL:  // Troll Bow Specialization
-            if (subClass == ITEM_SUBCLASS_WEAPON_BOW)
+        case ITEM_SUBCLASS_WEAPON_BOW:
+            if (player_->HasSpell(SPELL_RACIAL_TROLL_BOW_SPECIALIZATION))
                 critPct = RACIAL_CRIT_PCT_TROLL_BOW;
             break;
         default:

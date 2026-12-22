@@ -110,6 +110,8 @@ std::vector<uint32> PlayerbotFactory::ccBreakTrinketCache;
 
 namespace
 {
+constexpr uint32 SPELL_EVERY_MAN_FOR_HIMSELF = 59752;
+constexpr uint32 SPELL_WILL_OF_THE_FORSAKEN = 7744;
 constexpr uint32 SPELL_DRUID_THICK_HIDE = 16931;
 constexpr uint32 SPELL_OWLKIN_FRENZY = 48393;
 constexpr uint32 SPELL_PRIMAL_TENACITY = 33957;
@@ -2415,9 +2417,10 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
 
     // Pre-select CC-break trinket for PvP specs: best available by item level
     // that the bot meets the level requirement for.
-    // Humans (Every Man for Himself) and Undead (Will of the Forsaken) have a
-    // racial that shares the PvP trinket cooldown, so they don't need one.
-    bool racialHasCcBreak = (bot->getRace() == RACE_HUMAN || bot->getRace() == RACE_UNDEAD_PLAYER);
+    // Bots with Every Man for Himself or Will of the Forsaken have a racial that shares
+    // the PvP trinket cooldown, so they don't need one. Tofu: checked by spell, not by
+    // race, because mod-racial-trait-swap gives a bot another race's racials.
+    bool racialHasCcBreak = bot->HasSpell(SPELL_EVERY_MAN_FOR_HIMSELF) || bot->HasSpell(SPELL_WILL_OF_THE_FORSAKEN);
     uint32 pvpTrinket1 = 0;
     if (isPvp && level >= 50 && !racialHasCcBreak)
     {

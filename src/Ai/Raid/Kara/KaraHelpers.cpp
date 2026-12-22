@@ -219,7 +219,7 @@ float GetManaWarpStunReach(PlayerbotAI* botAI)
             break;
     }
 
-    if (bot->getRace() == RACE_TAUREN && isReady("war stomp"))
+    if (bot->HasSpell(SPELL_RACIAL_WAR_STOMP) && isReady("war stomp"))
         reach = std::max(reach, WAR_STOMP_RADIUS);
 
     return reach;
