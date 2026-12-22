@@ -114,6 +114,13 @@ std::vector<Quest const*> Fitting(Player* bot, Quest const* quest)
 }
 
 bool InLog(Player* player, uint32 questId) { return player->FindQuestSlot(questId) < MAX_QUEST_LOG_SIZE; }
+
+// In the log or on the quest shelf (mod-tofu-quest-shelf): a shelved quest keeps its status and has no log slot.
+bool Holds(Player* player, uint32 questId)
+{
+    QuestStatus const status = player->GetQuestStatus(questId);
+    return status == QUEST_STATUS_INCOMPLETE || status == QUEST_STATUS_COMPLETE || status == QUEST_STATUS_FAILED;
+}
 }  // namespace
 
 void SetSets(std::vector<std::vector<uint32>> const& sets)
@@ -183,7 +190,7 @@ Quest const* Mine(Player* bot, Quest const* quest)
     if (fitting.empty())
         return nullptr;
     for (Quest const* other : fitting)
-        if (InLog(bot, other->GetQuestId()))
+        if (Holds(bot, other->GetQuestId()))
             return other;
     for (Quest const* other : fitting)
         if (bot->GetQuestRewardStatus(other->GetQuestId()))
@@ -199,7 +206,7 @@ Quest const* Held(Player* bot, Quest const* quest)
     if (!bot || !quest || !ClassOrRaceBlocks(bot, quest))
         return nullptr;
     for (Quest const* other : Fitting(bot, quest))
-        if (InLog(bot, other->GetQuestId()))
+        if (Holds(bot, other->GetQuestId()))
             return other;
     return nullptr;
 }
