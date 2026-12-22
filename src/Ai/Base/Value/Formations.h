@@ -28,6 +28,9 @@ public:
     virtual bool TofuFollowParams(Unit*& /*target*/, float& /*range*/, float& /*angle*/) { return false; }
     // Tofu: true while the formation wants the bot to stand where it is until it gives another place, so a core follow left running by another formation has to end.
     virtual bool TofuStandsStill() { return false; }
+    // Tofu: the distance the player picked, close (false) or wide; every shape has both.
+    bool TofuIsWide() const { return tofuWide; }
+    void TofuSetWide(bool wide) { tofuWide = wide; }
     static WorldLocation NullLocation;
     static bool IsNullLocation(WorldLocation const& loc);
 
@@ -37,6 +40,10 @@ protected:
     // Tofu: spacing (Playerbots.FormationSpacing, else FollowDistance) times the mounted scale while the master or the bot rides.
     float GetSpacing();
     float GetMountScale();
+    // Tofu: the gap in formations made of rows: the spacing, or 8 yards at the wide distance.
+    float GetRowSpacing();
+    // Tofu: the factor for the other shapes: 1 close, 2 wide.
+    float GetWideScale() { return tofuWide ? 2.0f : 1.0f; }
     // Tofu: slot tolerance for the slotted formations: 0 while the bot is within three quarters of the spacing of its master, else half the spacing.
     float GetSlotMaxDistance();
     // Tofu: the bot's angle in the fan behind its master (absolute), and the number of slots in the fan.
@@ -45,6 +52,9 @@ protected:
     std::vector<Player*> GetFollowers();
     // Tofu: the same followers ordered tanks, melee, ranged, healers.
     std::vector<Player*> GetFollowersByRole();
+
+private:
+    bool tofuWide = false;
 };
 
 class FollowFormation : public Formation

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <sstream>
 
 WorldLocation Formation::NullLocation = WorldLocation();
 
@@ -80,6 +81,13 @@ float Formation::GetSpacing()
     float const base = sPlayerbotAIConfig.FormationSpacing > 0.0f ? sPlayerbotAIConfig.FormationSpacing
                                                                    : sPlayerbotAIConfig.FollowDistance;
     return base * GetMountScale();
+}
+
+float Formation::GetRowSpacing()
+{
+    // On foot and riding, but never tighter than the close distance.
+    float constexpr WIDE_ROW_SPACING = 8.0f;
+    return tofuWide ? std::max(WIDE_ROW_SPACING, GetSpacing()) : GetSpacing();
 }
 
 float Formation::GetSlotMaxDistance()
@@ -302,7 +310,7 @@ public:
             return Formation::NullLocation;
 
         float const index = static_cast<float>(std::distance(followers.begin(), it));
-        return TofuOffsetLocation(0.0f, (index + 1.0f) * GetSpacing());
+        return TofuOffsetLocation(0.0f, (index + 1.0f) * GetSpacing() * GetWideScale());
     }
 
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
@@ -326,7 +334,7 @@ public:
 
         uint32 const index = std::distance(followers.begin(), it);
         float const step = static_cast<float>(index / 2 + 1);
-        float const spacing = GetSpacing();
+        float const spacing = GetSpacing() * GetWideScale();
         float const side = (index % 2 == 0 ? -1.0f : 1.0f) * step * spacing;
         return TofuOffsetLocation(side, step * spacing);
     }
@@ -369,7 +377,7 @@ public:
 
         float const depth = static_cast<float>(botRow) - static_cast<float>(masterRow);
         return TofuRowLocation(ranks[botRank], botRank == masterRank, PER_ROW, master->GetPositionX(),
-                               master->GetPositionY(), master->GetPositionZ(), master->GetOrientation(), GetSpacing(),
+                               master->GetPositionY(), master->GetPositionZ(), master->GetOrientation(), GetRowSpacing(),
                                depth, 1.0f);
     }
 
@@ -384,7 +392,7 @@ class NearFormation : public MoveAheadFormation
 public:
     NearFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "near") {}
 
-    // Tofu: a slot in the fan behind the master (GetFanAngle), always two spacings out: more bots stand closer together on the arc, they never widen it; before, a ring at FollowDistance starting 22.5 degrees from the master's facing, so end slots stood in front of him.
+    // Tofu: a slot in the fan behind the master (GetFanAngle), always two spacings out (four when wide): more bots stand closer together on the arc, they never widen it; before, a ring at FollowDistance starting 22.5 degrees from the master's facing, so end slots stood in front of him.
     WorldLocation GetLocationInternal() override
     {
         Player* master = GetMaster();
@@ -394,7 +402,7 @@ public:
 
         uint32 slots = 1;
         float angle = GetFanAngle(slots);
-        float const range = 2.0f * GetSpacing();
+        float const range = 2.0f * GetSpacing() * GetWideScale();
         float x = master->GetPositionX() + cos(angle) * range;
         float y = master->GetPositionY() + sin(angle) * range;
         float z = master->GetPositionZ() + master->GetHoverHeight();
@@ -412,7 +420,7 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
-// Tofu: one closed ring around the master for every follower, two spacings out however many there are: tanks in front, melee at the sides, ranged and healers behind; while riding, the camera gap straight behind him stays free.
+// Tofu: one closed ring around the master for every follower, two spacings out (four when wide) however many there are: tanks in front, melee at the sides, ranged and healers behind; while riding, the camera gap straight behind him stays free.
 class CircleFormation : public MoveAheadFormation
 {
 public:
@@ -452,13 +460,13 @@ public:
     }
 
 private:
-    float GetRange() { return 2.0f * GetSpacing(); }
+    float GetRange() { return 2.0f * GetSpacing() * GetWideScale(); }
 };
 
 class LineFormation : public MoveAheadFormation
 {
 public:
-    LineFormation(PlayerbotAI* botAI, std::string const name = "line") : MoveAheadFormation(botAI, name) {}
+    LineFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "line") {}
 
     // Tofu: a row through the master across his facing with the middle left free for him (two bots each side), more rows of five behind him; before, a bot's slot was the master's own spot when the group had an even number of members, and extra rows went in front of him.
     WorldLocation GetLocationInternal() override
@@ -488,22 +496,6 @@ public:
     }
 
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
-
-protected:
-    virtual float GetRowSpacing() { return GetSpacing(); }
-};
-
-// Tofu: the line rows with every bot 8 yards from the next, on foot and riding.
-class GridFormation : public LineFormation
-{
-public:
-    GridFormation(PlayerbotAI* botAI) : LineFormation(botAI, "grid") {}
-
-protected:
-    float GetRowSpacing() override { return std::max(GRID_SPACING, GetSpacing()); }
-
-private:
-    static constexpr float GRID_SPACING = 8.0f;
 };
 
 // Tofu: two groups: tanks and melee in rows of five with the master in the middle of the first one, ranged and healers in rows of five 20 yards behind him.
@@ -525,10 +517,10 @@ public:
 
         uint32 constexpr PER_ROW = 5;
         bool const isBack = IsBack(bot);
-        float const spacing = GetSpacing();
+        float const spacing = GetRowSpacing();
         // The front group's rows, the master's place included, never reach the back group.
         float const frontRows = static_cast<float>((front.size() + PER_ROW) / PER_ROW);
-        float const depth = isBack ? std::max(BACK_DISTANCE / spacing, frontRows + 1.0f) : 0.0f;
+        float const depth = isBack ? std::max(BACK_DISTANCE / spacing, frontRows) : 0.0f;
         return TofuRowLocation(isBack ? back : front, !isBack, PER_ROW, master->GetPositionX(), master->GetPositionY(),
                                master->GetPositionZ(), master->GetOrientation(), spacing, depth, 1.0f);
     }
@@ -541,11 +533,11 @@ private:
     static bool IsBack(Player* player) { return TofuRoleOrder(player) >= 2; }
 };
 
-// Tofu: every bot hangs far back: it stands still until the master is more than 25 yards away, then closes up to 20 yards on its own side of him, so he can look around, turn, and walk back toward it without moving it. In the air and in vehicles, which move with the core follow, its place is straight behind him.
+// Tofu: single at the wide distance: every bot hangs far back: it stands still until the master is more than 25 yards away, then closes up to 20 yards on its own side of him, so he can look around, turn, and walk back toward it without moving it. In the air and in vehicles, which move with the core follow, its place is straight behind him.
 class HangBackFormation : public MoveAheadFormation
 {
 public:
-    HangBackFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "hangback") {}
+    HangBackFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "single") {}
 
     WorldLocation GetLocationInternal() override
     {
@@ -596,7 +588,7 @@ public:
                                master->GetPositionZ(), master->GetOrientation(), gap, 0.0f, 1.0f);
     }
 
-    // Tofu: half a gap of tolerance, and none while the bot is within half a gap of the master, so the close neighbours of a squeezed row hold still instead of tripping the 0.75 x spacing guard of GetSlotMaxDistance.
+    // Tofu: half a gap of tolerance (half the spacing when the gap is wider), and none while the bot is within half a gap of the master, so the close neighbours of a squeezed row hold still instead of tripping the 0.75 x spacing guard of GetSlotMaxDistance.
     float GetMaxDistance() override
     {
         float const gap = GetGap(GetFollowers().size());
@@ -604,52 +596,19 @@ public:
         if (ValidateTargetContext(master, bot) && bot->GetExactDist2d(master) < 0.5f * gap)
             return 0.0f;
 
-        return 0.5f * gap;
+        return 0.5f * std::min(gap, GetSpacing());
     }
 
 private:
     float GetGap(size_t count)
     {
-        float const spacing = GetSpacing();
+        float const spacing = GetRowSpacing();
         uint32 const perSide = static_cast<uint32>((count + 1) / 2);
         if (perSide <= 2)
             return spacing;
 
         return std::max(0.4f * spacing, spacing * 2.0f / static_cast<float>(perSide));
     }
-};
-
-// Tofu: the near fan, always four spacings out however many bots there are (twice the near radius); before, a bot within FarDistance of the master stayed where it was, so switching from near changed nothing.
-class FarFormation : public MoveAheadFormation
-{
-public:
-    FarFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "far") {}
-
-    WorldLocation GetLocationInternal() override
-    {
-        Player* master = GetMaster();
-        Map* map = nullptr;
-        if (!ValidateTargetContext(master, bot, map))
-            return Formation::NullLocation;
-
-        uint32 slots = 1;
-        float angle = GetFanAngle(slots);
-        float const range = 4.0f * GetSpacing();
-        float x = master->GetPositionX() + cos(angle) * range;
-        float y = master->GetPositionY() + sin(angle) * range;
-        float z = master->GetPositionZ() + master->GetHoverHeight();
-        if (!map->CheckCollisionAndGetValidCoords(master, master->GetPositionX(), master->GetPositionY(),
-                                                  master->GetPositionZ(), x, y, z))
-        {
-            x = master->GetPositionX() + cos(angle) * range;
-            y = master->GetPositionY() + sin(angle) * range;
-            z = master->GetPositionZ() + master->GetHoverHeight();
-            master->UpdateAllowedPositionZ(x, y, z);
-        }
-        return WorldLocation(master->GetMapId(), x, y, z);
-    }
-
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }
 };
 
 float Formation::GetFollowAngle()
@@ -755,102 +714,77 @@ FormationValue::~FormationValue()
 // Tofu: the formation is never saved, so every bot login (altbots included) starts at the default (single)
 std::string const FormationValue::Save() { return "?"; }
 
+// Tofu: a new formation of that name at that distance, null for an unknown name.
+static Formation* TofuCreateFormation(PlayerbotAI* botAI, std::string const& name, bool wide)
+{
+    Formation* formation = nullptr;
+    if (name == "single" || name == "default")
+    {
+        if (wide)
+            formation = new HangBackFormation(botAI);
+        else
+            formation = new SingleFollowFormation(botAI);
+    }
+    else if (name == "line")
+        formation = new LineFormation(botAI);
+    else if (name == "row")
+        formation = new HorizontalLineFormation(botAI);
+    else if (name == "near")
+        formation = new NearFormation(botAI);
+    else if (name == "circle")
+        formation = new CircleFormation(botAI);
+    else if (name == "queue")
+        formation = new QueueFormation(botAI);
+    else if (name == "arrow")
+        formation = new ArrowFormation(botAI);
+    else if (name == "ranks")
+        formation = new RanksFormation(botAI);
+    else if (name == "split")
+        formation = new SplitFormation(botAI);
+    else if (name == "melee")
+        formation = new MeleeFormation(botAI);
+
+    if (formation)
+        formation->TofuSetWide(wide);
+
+    return formation;
+}
+
+// Tofu: "<name>", "<name> close", "<name> wide", "close", or "wide"; what is not named stays as it is.
 bool FormationValue::Load(std::string const formation)
 {
-    if (formation == "melee")
-    {
-        if (value)
-            delete value;
+    std::string name = value ? value->getName() : "single";
+    bool wide = value && value->TofuIsWide();
+    bool named = false;
+    bool distanced = false;
 
-        value = new MeleeFormation(botAI);
-    }
-    else if (formation == "queue")
+    std::istringstream words(formation);
+    std::string word;
+    while (words >> word)
     {
-        if (value)
-            delete value;
-
-        value = new QueueFormation(botAI);
+        if (!distanced && (word == "close" || word == "wide"))
+        {
+            wide = word == "wide";
+            distanced = true;
+        }
+        else if (!named && !distanced)
+        {
+            name = word;
+            named = true;
+        }
+        else
+            return false;
     }
-    else if (formation == "circle")
-    {
-        if (value)
-            delete value;
 
-        value = new CircleFormation(botAI);
-    }
-    else if (formation == "single" || formation == "default")  // Tofu: default is single
-    {
-        if (value)
-            delete value;
-
-        value = new SingleFollowFormation(botAI);
-    }
-    else if (formation == "line")  // Tofu: no longer the default
-    {
-        if (value)
-            delete value;
-
-        value = new LineFormation(botAI);
-    }
-    else if (formation == "arrow")
-    {
-        if (value)
-            delete value;
-
-        value = new ArrowFormation(botAI);
-    }
-    else if (formation == "hangback")  // Tofu
-    {
-        if (value)
-            delete value;
-
-        value = new HangBackFormation(botAI);
-    }
-    else if (formation == "split")  // Tofu
-    {
-        if (value)
-            delete value;
-
-        value = new SplitFormation(botAI);
-    }
-    else if (formation == "grid")  // Tofu
-    {
-        if (value)
-            delete value;
-
-        value = new GridFormation(botAI);
-    }
-    else if (formation == "row")  // Tofu
-    {
-        if (value)
-            delete value;
-
-        value = new HorizontalLineFormation(botAI);
-    }
-    else if (formation == "ranks")  // Tofu
-    {
-        if (value)
-            delete value;
-
-        value = new RanksFormation(botAI);
-    }
-    else if (formation == "near")
-    {
-        if (value)
-            delete value;
-
-        value = new NearFormation(botAI);
-    }
-    else if (formation == "far")
-    {
-        if (value)
-            delete value;
-
-        value = new FarFormation(botAI);
-    }
-    else
+    if (!named && !distanced)
         return false;
 
+    Formation* created = TofuCreateFormation(botAI, name, wide);
+    if (!created)
+        return false;
+
+    delete value;
+    value = created;
     return true;
 }
 
@@ -862,7 +796,7 @@ bool SetFormationAction::Execute(Event event)
     if (formation == "?" || formation.empty())
     {
         std::ostringstream str;
-        str << "Formation: |cff00ff00" << value->Get()->getName();
+        str << "Formation: |cff00ff00" << value->Get()->getName() << (value->Get()->TofuIsWide() ? ", wide" : ", close");
         botAI->TellMaster(str);
         return true;
     }
@@ -882,12 +816,12 @@ bool SetFormationAction::Execute(Event event)
         str << "Invalid formation: |cffff0000" << formation;
         botAI->TellMaster(str);
         botAI->TellMaster(
-            "Please set to any of:|cffffffff single (default), line, row, near, far, queue, arrow, ranks, circle, split, grid, hangback, melee");
+            "Please set to any of:|cffffffff single (default), line, row, near, circle, queue, arrow, ranks, split, melee|r, with close or wide after it");
         return false;
     }
 
     std::ostringstream str;
-    str << "Formation set to: " << formation;
+    str << "Formation set to: " << value->Get()->getName() << (value->Get()->TofuIsWide() ? ", wide" : ", close");
     botAI->TellMaster(str);
     return true;
 }
