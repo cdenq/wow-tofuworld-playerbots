@@ -203,8 +203,11 @@ WorldLocation MoveAheadFormation::GetLocation()
     // Tofu: a riding bot gets off only within 10 yards of a master on foot (TOFU_CATCH_UP_DISTANCE and the riding table of mod-tofubots-adjustments), so until it is off, a place farther out is pulled in to him.
     float constexpr PULL_FROM = 7.5f;
     float constexpr PULL_TO = 6.0f;
-    if (!bot->GetVehicle() && TofuIsRiding(bot) && !TofuIsRiding(master) &&
-        master->GetExactDist2d(loc.GetPositionX(), loc.GetPositionY()) > PULL_FROM)
+    // A druid farther than 30 yards from a master on foot shifts to catch up (mod-tofubots-adjustments, DruidForms.TravelDistance): pulled in from such a place it would shift, get off, walk back, and shift again.
+    float constexpr DRUID_STAYS_FROM = 28.0f;
+    float const away = master->GetExactDist2d(loc.GetPositionX(), loc.GetPositionY());
+    if (!bot->GetVehicle() && TofuIsRiding(bot) && !TofuIsRiding(master) && away > PULL_FROM &&
+        (bot->getClass() != CLASS_DRUID || away < DRUID_STAYS_FROM))
     {
         float const side = master->GetAngle(loc.GetPositionX(), loc.GetPositionY());
         loc = TofuCollide(master->GetPositionX() + std::cos(side) * PULL_TO,
