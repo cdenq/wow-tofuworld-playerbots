@@ -376,7 +376,7 @@ class NearFormation : public MoveAheadFormation
 public:
     NearFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "near") {}
 
-    // Tofu: a slot in the fan behind the master (GetFanAngle), at a radius that keeps neighbours a spacing apart; before, a ring at FollowDistance starting 22.5 degrees from the master's facing, so end slots stood in front of him.
+    // Tofu: a slot in the fan behind the master (GetFanAngle), always two spacings out: more bots stand closer together on the arc, they never widen it; before, a ring at FollowDistance starting 22.5 degrees from the master's facing, so end slots stood in front of him.
     WorldLocation GetLocationInternal() override
     {
         Player* master = GetMaster();
@@ -386,7 +386,7 @@ public:
 
         uint32 slots = 1;
         float angle = GetFanAngle(slots);
-        float range = GetFanRadius(slots);
+        float const range = 2.0f * GetSpacing();
         float x = master->GetPositionX() + cos(angle) * range;
         float y = master->GetPositionY() + sin(angle) * range;
         float z = master->GetPositionZ() + master->GetHoverHeight();
@@ -655,7 +655,7 @@ public:
     float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
 };
 
-// Tofu: the near fan at four times the spacing; before, a bot within FarDistance of the master stayed where it was, so switching from near changed nothing.
+// Tofu: the near fan, always four spacings out however many bots there are (twice the near radius); before, a bot within FarDistance of the master stayed where it was, so switching from near changed nothing.
 class FarFormation : public MoveAheadFormation
 {
 public:
@@ -670,7 +670,7 @@ public:
 
         uint32 slots = 1;
         float angle = GetFanAngle(slots);
-        float range = std::max(4.0f * GetSpacing(), GetFanRadius(slots));
+        float const range = 4.0f * GetSpacing();
         float x = master->GetPositionX() + cos(angle) * range;
         float y = master->GetPositionY() + sin(angle) * range;
         float z = master->GetPositionZ() + master->GetHoverHeight();

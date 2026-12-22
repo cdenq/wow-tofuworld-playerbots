@@ -39,7 +39,7 @@ protected:
     float GetSlotMaxDistance();
     // Tofu: the bot's angle in the fan behind its master (absolute), and the number of slots in the fan.
     float GetFanAngle(uint32& slotCount);
-    // Tofu: the radius of the fan for that many slots, so neighbours stay at least one spacing apart.
+    // Tofu: the radius of the chaos fan for that many slots, so neighbours stay at least one spacing apart (near and far have fixed radii).
     float GetFanRadius(uint32 slotCount);
     // Tofu: the master's followers in a fixed order: living group members on the bot's map other than the master, in group order; without a group, the master's bots.
     std::vector<Player*> GetFollowers();
