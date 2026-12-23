@@ -39,6 +39,7 @@
 #include "SharedDefines.h"
 #include "StatsWeightCalculator.h"
 #include "TofuGearTiers.h"
+#include "TofuPopulation.h"
 #include "SpellMgr.h"
 #include "Trainer.h"
 #include "World.h"
@@ -845,7 +846,7 @@ void PlayerbotFactory::Randomize(bool incremental)
     LOG_DEBUG("playerbots", "Resetting player...");
     PerfMonitorOperation* pmo = sPerfMonitor.start(PERF_MON_RNDBOT, "PlayerbotFactory_Reset");
 
-    if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
+    if (tofuStartOver || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
         level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel))
     {
         bot->resetTalents(true);
@@ -857,7 +858,7 @@ void PlayerbotFactory::Randomize(bool incremental)
         ClearSpells();
         ResetQuests();
 
-        if (!sPlayerbotAIConfig.EquipAndSpecPersistence ||
+        if (tofuStartOver || !sPlayerbotAIConfig.EquipAndSpecPersistence ||
             level < uint32(sPlayerbotAIConfig.EquipAndSpecPersistenceLevel) || level < oldLevel)
         {
             ClearAllItems();
@@ -4125,6 +4126,13 @@ void PlayerbotFactory::DestroyEquippedGear(Player* bot)
     }
 }
 
+void PlayerbotFactory::TofuStartOver()
+{
+    tofuStartOver = true;
+    Randomize(false);
+    tofuStartOver = false;
+}
+
 bool PlayerbotFactory::TofuRegear()
 {
     if (!tofuTier || level < 5)
@@ -5109,6 +5117,10 @@ void PlayerbotFactory::InitGuild()
     }
 
     if (sPlayerbotAIConfig.DeleteRandomBotGuilds)
+        return;
+
+    // Tofu: TofuPopulation puts the bot in the guild of its role.
+    if (TofuPopulation::HasRoleGuild(bot->GetGUID().GetCounter()))
         return;
 
     std::string guildName = PlayerbotGuildMgr::instance().AssignToGuild(bot);

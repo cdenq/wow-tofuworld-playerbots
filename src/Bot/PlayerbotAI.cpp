@@ -7,6 +7,7 @@
 #include "PlayerbotAI.h"
 #include "TofuBotChannel.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuPopulation.h"
 #include "AiFactory.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
@@ -4759,8 +4760,8 @@ GrouperType PlayerbotAI::GetGrouperType()
 
 GuilderType PlayerbotAI::GetGuilderType()
 {
-    // Tofu: members of the ganker guilds (about a quarter of the random bots) never leave them for their size.
-    if (TofuAutonomousAlt::IsGankGuild(bot->GetGuildId()))
+    // Tofu: members of the role guilds (gankers, assassins, roleplayers, elites) never leave them for their size.
+    if (TofuPopulation::IsRoleGuild(bot->GetGuildId()))
         return GuilderType::VERY_LARGE;
 
     uint32 grouperNumber = GetFixedBotNumber(100);

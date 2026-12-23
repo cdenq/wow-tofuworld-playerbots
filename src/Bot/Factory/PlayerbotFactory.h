@@ -102,6 +102,9 @@ public:
     void InitGuild();
     // Tofu: strip and re-gear a random bot to its gear tier (TofuGearTiers); false when it has no tier.
     bool TofuRegear();
+    // Tofu: a full randomize that also clears talents and every worn and carried item, whatever EquipAndSpecPersistence
+    // says: the bot starts its level bracket over (TofuPopulation).
+    void TofuStartOver();
 
 private:
     enum class ProfessionSpecializationSpell : uint32
@@ -233,6 +236,7 @@ private:
     uint32 itemQuality;
     uint32 gearScoreLimit;
     uint32 tofuTier = 0;  // Tofu: TofuGearTiers tier of a random bot geared with the random-bot defaults
+    bool tofuStartOver = false;  // Tofu: set by TofuStartOver
     static std::list<uint32> specialQuestIds;
     static std::unordered_map<uint32, std::vector<uint32>> trainerIdCache;
     static std::vector<uint32> enchantSpellIdCache;

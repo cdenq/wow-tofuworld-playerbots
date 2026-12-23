@@ -308,6 +308,11 @@ private:
     time_t printStatsTimer;
     uint32 AddRandomBots();
     uint32 RemoveRandomBots();
+    // Tofu: the fixed population (TofuPopulation) in place of the two above, and a bot's restart of its bracket.
+    void TofuRotateBots(bool mayLogIn, bool mayLogOut);
+    bool TofuRestartBot(Player* bot);
+    bool _tofuSetFilled = false;  // the set has reached its size once since the server start
+    uint32 _tofuRestartsThisUpdate = 0;
     uint32 GetScheduledBotCount();
     bool IsRemovableBot(Player* bot);
     bool ProcessBot(uint32 bot);

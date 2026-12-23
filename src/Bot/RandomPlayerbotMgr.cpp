@@ -7,6 +7,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "TofuAutonomousAlt.h"
 #include "TofuGearTiers.h"
+#include "TofuPopulation.h"
 #include "PlayerbotsDatabase.h"
 #include "AiFactory.h"
 #include "Battleground.h"
@@ -308,6 +309,19 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
 
     uint32 maxAllowedBotCount = GetEventValue(0, "bot_count");
 
+    // Tofu: the fixed population sets the count; RandomBotCountMode and MinRandomBots are not used.
+    bool const tofuPopulation = TofuPopulation::Enabled();
+    if (tofuPopulation)
+    {
+        TofuPopulation::Prepare(rndBotTypeAccounts);
+        _tofuRestartsThisUpdate = 0;
+        if (maxAllowedBotCount != TofuPopulation::OnlineTarget())
+        {
+            maxAllowedBotCount = TofuPopulation::OnlineTarget();
+            SetEventValue(0, "bot_count", maxAllowedBotCount, YEAR);
+        }
+    }
+
     // Trackers reset is needed to enforce count mode changes done by a live config reload.
     if (sPlayerbotAIConfig.RandomBotCountMode != _rolledCountMode)
     {
@@ -320,8 +334,11 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
     bool countOutOfRange =
         maxAllowedBotCount < sPlayerbotAIConfig.MinRandomBots || maxAllowedBotCount > sPlayerbotAIConfig.MaxRandomBots;
 
-    switch (sPlayerbotAIConfig.RandomBotCountMode)
+    constexpr uint32 TOFU_COUNT_MODE = 255;  // Tofu: the count is set above
+    switch (tofuPopulation ? TOFU_COUNT_MODE : sPlayerbotAIConfig.RandomBotCountMode)
     {
+        case TOFU_COUNT_MODE:
+            break;
         case 1:
             // Mode 1 (variable): roll a count at server start and re-roll it every RandomBotCountChangeMin/MaxInterval.
             // The start roll is forced, in case there's a stale count from another mode.
@@ -364,9 +381,14 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
     std::unordered_set<uint32> availableBots = currentBots;
     uint32 availableBotCount = availableBots.size();
     uint32 onlineBotCount = playerBots.size();
+    // Tofu: autonomous alts are in playerBots too; they take no place of the fixed population.
+    if (tofuPopulation)
+        onlineBotCount = std::count_if(currentBots.begin(), currentBots.end(),
+                                       [this](uint32 bot) { return GetPlayerBot(bot) != nullptr; });
 
     uint32 onlineBotFocus = 75;
-    if (onlineBotCount < (uint32)(sPlayerbotAIConfig.MinRandomBots * 90 / 100))
+    uint32 const minBotCount = tofuPopulation ? maxAllowedBotCount : sPlayerbotAIConfig.MinRandomBots;  // Tofu
+    if (onlineBotCount < (uint32)(minBotCount * 90 / 100))
         onlineBotFocus = 25;
 
     // only keep updating till initializing time has completed,
@@ -411,21 +433,26 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 /*elapsed*/, bool /*minimal*/)
             }
         }
 
-        if (availableBotCount < maxAllowedBotCount &&
+        if (!tofuPopulation && availableBotCount < maxAllowedBotCount &&
             (sPlayerbotAIConfig.DisabledWithoutRealPlayer == false ||
              (realPlayerIsLogged && DelayLoginBotsTimer != 0 && time(nullptr) >= DelayLoginBotsTimer)))
         {
             AddRandomBots();
         }
     }
-    else if (availableBotCount < maxAllowedBotCount)
+    else if (!tofuPopulation && availableBotCount < maxAllowedBotCount)
     {
         AddRandomBots();
     }
 
+    if (tofuPopulation)
+        TofuRotateBots(!sPlayerbotAIConfig.DisabledWithoutRealPlayer ||
+                           (realPlayerIsLogged && DelayLoginBotsTimer != 0 && time(nullptr) >= DelayLoginBotsTimer),
+                       !sPlayerbotAIConfig.DisabledWithoutRealPlayer || realPlayerIsLogged);
+
     // If the randombot population requires a trim this cycle, it is not executed when DisabledWithoutRealPlayer is
     // enabled and there are no real players logged-in. In that case, DisabledWithoutRealPlayer handles logouts.
-    if (availableBotCount > maxAllowedBotCount &&
+    if (!tofuPopulation && availableBotCount > maxAllowedBotCount &&
         (!sPlayerbotAIConfig.DisabledWithoutRealPlayer || realPlayerIsLogged))
         RemoveRandomBots();
 
@@ -974,6 +1001,71 @@ uint32 RandomPlayerbotMgr::RemoveRandomBots()
                   maxAllowedBotCount);
 
     return toLogout.size();
+}
+
+// Tofu: logs out the bots whose session is over (when they may leave), then fills the set up to the online target with
+// the bots TofuPopulation picks. They log in at their next update, as those of AddRandomBots do.
+void RandomPlayerbotMgr::TofuRotateBots(bool mayLogIn, bool mayLogOut)
+{
+    std::vector<uint32> const over = TofuPopulation::Update(currentBots);
+
+    uint32 loggedOut = 0;
+    for (uint32 bot : over)
+    {
+        if (!mayLogOut || loggedOut >= sPlayerbotAIConfig.RandomBotsPerInterval)
+            break;
+
+        Player* player = GetPlayerBot(bot);
+        if (!player || !IsRemovableBot(player))
+            continue;
+
+        TofuPopulation::OnSessionEnd(bot);
+        TofuRemoveFromBotSet(bot);
+        ++loggedOut;
+    }
+
+    uint32 const target = TofuPopulation::OnlineTarget();
+    if (mayLogIn && currentBots.size() < target)
+    {
+        uint32 const missing =
+            std::min<uint32>(sPlayerbotAIConfig.RandomBotsPerInterval, target - currentBots.size());
+        for (uint32 bot : TofuPopulation::Pick(currentBots, missing, _tofuSetFilled))
+            TofuAddToBotSet(bot);
+    }
+    if (currentBots.size() >= target)
+        _tofuSetFilled = true;
+}
+
+// Tofu: a bot that is done with its level bracket, or outside it, starts it over: quests, talents, skills, spells, worn
+// and carried items, and gear tier are new, at the level TofuPopulation picks. Checked once per login, at the bot's
+// first update. Returns true when it restarted.
+bool RandomPlayerbotMgr::TofuRestartBot(Player* bot)
+{
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (!botAI || bot->GetGroup() || bot->IsBeingTeleported() || bot->GetMap()->Instanceable())
+        return false;
+
+    uint32 const level = TofuPopulation::TakeRestart(bot);
+    if (!level)
+        return false;
+    ++_tofuRestartsThisUpdate;
+
+    // A team can only queue when all its members are in the captain's arena bracket.
+    if (!RandomPlayerbotFactory::SameArenaBracket(bot->GetLevel(), static_cast<uint8>(level)))
+        RandomPlayerbotFactory::TofuLeaveArenaTeams(bot);
+
+    uint32 const botId = bot->GetGUID().GetCounter();
+    SetValue(bot, "level", level);
+    PlayerbotFactory factory(bot, level);
+    factory.TofuStartOver();
+    botAI->Reset(true);
+    RandomTeleportForLevel(bot);
+
+    ScheduleRandomize(botId, urand(sPlayerbotAIConfig.MinRandomBotRandomizeTime,
+                                   sPlayerbotAIConfig.MaxRandomBotRandomizeTime));
+    ScheduleTeleport(botId, urand(sPlayerbotAIConfig.MinRandomBotTeleportInterval,
+                                  sPlayerbotAIConfig.MaxRandomBotTeleportInterval));
+    return true;
 }
 
 // Population target for RandomBotCountMode 2: a 24 hour cycle ramping from MinRandomBots at RandomBotCountMinTime
@@ -1619,6 +1711,13 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
         return false;
 
     uint32 update = GetEventValue(bot, "update");
+
+    // Tofu: a restart of a level bracket takes as long as a first randomize. A few per manager update keep the world
+    // thread responsive; the other bots that just logged in wait for the next one.
+    constexpr uint32 TOFU_MAX_RESTARTS = 3;
+    if (!update && _tofuRestartsThisUpdate >= TOFU_MAX_RESTARTS && TofuPopulation::ChecksRestart(bot))
+        return false;
+
     if (!update)
     {
         if (botAI)
@@ -1699,6 +1798,10 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
         botAI->LeaveOrDisbandGroup();
         LOG_INFO("playerbots", "Bot {} remove from group since leader is random bot.", bot->GetName().c_str());
     }
+
+    // Tofu: the first update after a login decides whether the bot starts its level bracket over.
+    if (TofuPopulation::Enabled() && TofuRestartBot(bot))
+        return true;
 
     // only randomize and teleport idle bots
     bool idleBot = false;
@@ -2258,7 +2361,13 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
     if (bot->InBattleground())
         return;
 
-    if (bot->GetLevel() < 3 || (bot->GetLevel() < 56 && bot->getClass() == CLASS_DEATH_KNIGHT))
+    // Tofu: a bot of the fixed population keeps its level, also below 3, where RandomizeFirst would roll a new one.
+    if (TofuPopulation::BracketTop(bot->GetGUID().GetCounter()))
+    {
+        PlayerbotFactory factory(bot, bot->GetLevel());
+        factory.Randomize(true);
+    }
+    else if (bot->GetLevel() < 3 || (bot->GetLevel() < 56 && bot->getClass() == CLASS_DEATH_KNIGHT))
     {
         RandomizeFirst(bot);
     }

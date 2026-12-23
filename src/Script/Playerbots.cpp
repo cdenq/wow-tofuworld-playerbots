@@ -30,6 +30,7 @@
 #include "ServerScript.h"
 #include "SessionScript.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuPopulation.h"
 #include "WorldScript.h"
 #include "cmath"
 
@@ -366,6 +367,21 @@ public:
     }
 
     void OnPlayerGiveXP(Player* player, uint32& amount, Unit* /*victim*/, uint8 /*xpSource*/) override
+    {
+        // Tofu: a bot of the fixed population never levels past the top of its bracket.
+        if (player && TofuPopulation::Enabled() && player->GetSession()->IsHeadless() &&
+            sRandomPlayerbotMgr.IsRandomBot(player))
+        {
+            ApplyRandomBotXPRate(player, amount);
+            amount = TofuPopulation::LimitXP(player, amount);
+            return;
+        }
+
+        ApplyRandomBotXPRate(player, amount);
+    }
+
+private:
+    void ApplyRandomBotXPRate(Player* player, uint32& amount)
     {
         // early return
         if (sPlayerbotAIConfig.RandomBotXPRate == 1.0 || !player)

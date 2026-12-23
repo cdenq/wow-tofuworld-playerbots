@@ -129,6 +129,32 @@ Playerbots.DisabledWithoutRealPlayerLogoutDelay = 300
 # Default: 0 (static)
 Playerbots.RandomBotCountMode = 0
 
+# Tofu: fixed random-bot population. MaxRandomBots is the number of characters. Each has a permanent role, set by its guild, and a permanent level bracket, stored in acore_playerbots.playerbots_tofu_population. A bot levels only inside its bracket and starts it over (new quests, gear, talents, and gear tier) at a login after it reached the top, or when its level holds more bots than its even share. Bots log in and out in sessions, so the online count is fixed while who is online changes. Changing MaxRandomBots or a share moves as few bots as possible. MinRandomBots and RandomBotCountMode are not used, and mod-autonomous-altbots recruits no gankers. Read at server start only.
+#   Enable             - 0 (off) or 1
+#   Level80Pct         - percent of all bots that are level 80 for good: adventurers and elites
+#   BracketSize        - levels per bracket of the other bots (the levelers); the last bracket ends at 80
+#   GankerPct          - percent of the levelers that are gankers, assassins included (the guilds of mod-autonomous-altbots, AutonomousAltBots.Gank.*)
+#   AssassinPct        - percent of the gankers that are assassins
+#   RoleplayerPct      - percent of the levelers that are roleplayers
+#   ElitePct           - percent of the level 80 bots that are elites
+#   OnlinePct          - percent of all bots online at a time
+#   SessionMinMinutes, SessionMaxMinutes - how long a bot stays online, counted only while it is online
+#   TopStayMinutes     - how long a bot of the last bracket plays at level 80 before it starts over
+#   RoleplayerGuild, EliteGuild - guild names, created with an online bot of the role as leader when missing ("" = no guild)
+Playerbots.TofuPopulation.Enable = 0
+Playerbots.TofuPopulation.Level80Pct = 20
+Playerbots.TofuPopulation.BracketSize = 5
+Playerbots.TofuPopulation.GankerPct = 25
+Playerbots.TofuPopulation.AssassinPct = 25
+Playerbots.TofuPopulation.RoleplayerPct = 10
+Playerbots.TofuPopulation.ElitePct = 20
+Playerbots.TofuPopulation.OnlinePct = 50
+Playerbots.TofuPopulation.SessionMinMinutes = 60
+Playerbots.TofuPopulation.SessionMaxMinutes = 240
+Playerbots.TofuPopulation.TopStayMinutes = 120
+Playerbots.TofuPopulation.RoleplayerGuild = "Role Players of Azeroth"
+Playerbots.TofuPopulation.EliteGuild = "Method"
+
 ####################################################################################################
 
 ###################################
@@ -1240,7 +1266,8 @@ Playerbots.LimitGearExpansion = 1
 Playerbots.RandomGearLoweringChance = 0
 
 # Tofu: random bot gear tiers. Each random bot (never an altbot or autonomous alt) has a tier from 1 (undergeared)
-# to 5 (overgeared), taken from its character GUID and the weights below, so it keeps the tier for life. Whenever
+# to 5 (overgeared), taken from its character GUID and the weights below, so it keeps the tier for life (with
+# TofuPopulation.Enable = 1 the tier is stored and rolled again each time the bot starts its bracket over). Whenever
 # random-bot gear is generated (randomize, level-up upgrades), each slot rolls its quality from the tier's weights,
 # and the gear comes from the bot's level minus the tier's lag (a 10-level window below that). A rolled quality with
 # nothing wearable falls back up to green, then down. Explicit commands (init=, autogear) are not affected.

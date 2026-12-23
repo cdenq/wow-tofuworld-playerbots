@@ -68,6 +68,8 @@ public:
     static void DeleteBotArenaTeams();
     static uint32 GetBotArenaTeamCount(ArenaType type);
     static void LoadArenaTeamData();
+    // Tofu: the bot leaves its bot arena teams; a captain hands the team over, or ends it when alone.
+    static void TofuLeaveArenaTeams(Player* bot);
 
 private:
     friend class ArenaTeamAssignOperation;

@@ -13,7 +13,7 @@
 #include "PlayerbotAIConfig.h"
 #include "RandomPlayerbotFactory.h"
 #include "ScriptMgr.h"
-#include "TofuAutonomousAlt.h"
+#include "TofuPopulation.h"
 
 void PlayerbotGuildMgr::Init()
 {
@@ -80,8 +80,8 @@ std::string PlayerbotGuildMgr::AssignToGuild(Player* player)
 
     for (auto& keyValue : _guildCache)
     {
-        // Tofu: the ganker guilds take only the members mod-autonomous-altbots puts in them.
-        if (TofuAutonomousAlt::IsGankGuild(keyValue.first))
+        // Tofu: the role guilds take only the members TofuPopulation and mod-autonomous-altbots put in them.
+        if (TofuPopulation::IsRoleGuild(keyValue.first))
             continue;
 
         GuildCache& cached = keyValue.second;
@@ -99,7 +99,7 @@ std::string PlayerbotGuildMgr::AssignToGuild(Player* player)
         _guildCache.begin(), _guildCache.end(),
         [](std::pair<const uint32, GuildCache> const& pair)
         {
-            return !pair.second.hasRealPlayer && !TofuAutonomousAlt::IsGankGuild(pair.first);
+            return !pair.second.hasRealPlayer && !TofuPopulation::IsRoleGuild(pair.first);
         }
         );
 
@@ -107,7 +107,7 @@ std::string PlayerbotGuildMgr::AssignToGuild(Player* player)
     {
         for (auto& key : _shuffled_guild_keys)
         {
-            if (_guildNames[key])
+            if (_guildNames[key] && !TofuPopulation::IsRoleGuildName(key))  // Tofu: role guild names are taken
             {
                 LOG_INFO("playerbots","Assigning player [{}] to guild [{}]", player->GetName(), key);
                 return key;

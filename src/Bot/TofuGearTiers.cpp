@@ -13,6 +13,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "SharedDefines.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuPopulation.h"
 
 #include <algorithm>
 #include <array>
@@ -188,6 +189,12 @@ uint32 TierOf(Player* bot)
     if (TofuAutonomousAlt::IsEnabled(guid) || !sRandomPlayerbotMgr.IsRandomBot(bot))
         return 0;
 
+    uint32 const stored = TofuPopulation::GearTier(guid);
+    return stored ? std::min(stored, TIER_COUNT) : TierFromGuid(guid);
+}
+
+uint32 TierFromGuid(uint32 guid)
+{
     // Spread consecutive GUIDs over the range before taking the weighted pick.
     uint32 hash = guid * 2654435761u;
     hash ^= hash >> 16;

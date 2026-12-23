@@ -26,9 +26,12 @@ void Load();
 bool Enabled();
 bool RegearOnLogin();
 
-// 1 to 5 for a random bot (not an autonomous alt) while enabled, else 0. Taken from the GUID and the tier weights, so
-// it never changes for a character and needs no storage.
+// 1 to 5 for a random bot (not an autonomous alt) while enabled, else 0. The stored tier of a bot in TofuPopulation,
+// else taken from the GUID.
 uint32 TierOf(Player* bot);
+
+// 1 to 5 from the GUID and the tier weights: never changes for a character and needs no storage.
+uint32 TierFromGuid(uint32 guid);
 
 // The quality one slot gets (ITEM_QUALITY_POOR to ITEM_QUALITY_EPIC), rolled from the tier's weights.
 int32 RollQuality(uint32 tier);

@@ -1056,6 +1056,35 @@ void RandomPlayerbotFactory::CreateBotArenaTeam(Player* bot, ArenaType type)
               type, type, teamName, bot->GetName());
 }
 
+void RandomPlayerbotFactory::TofuLeaveArenaTeams(Player* bot)
+{
+    for (uint8 arenaSlot = ARENA_SLOT_2v2; arenaSlot <= ARENA_SLOT_5v5; ++arenaSlot)
+    {
+        uint32 const teamId = bot->GetArenaTeamId(arenaSlot);
+        ArenaTeam* team = teamId ? sArenaTeamMgr->GetArenaTeamById(teamId) : nullptr;
+        if (!team)
+            continue;
+
+        if (team->GetCaptain() == bot->GetGUID())
+        {
+            ObjectGuid next;
+            for (ArenaTeamMember const& member : team->GetMembers())
+                if (member.Guid != bot->GetGUID())
+                    next = member.Guid;
+
+            if (!next)
+            {
+                std::erase(_botArenaTeamRegistry[static_cast<ArenaType>(team->GetType())], teamId);
+                team->Disband(nullptr);
+                delete team;
+                continue;
+            }
+            team->SetCaptain(next);
+        }
+        team->DelMember(bot->GetGUID(), true);
+    }
+}
+
 uint32 RandomPlayerbotFactory::GetBotArenaTeamCount(ArenaType type)
 {
     auto it = _botArenaTeamRegistry.find(type);
