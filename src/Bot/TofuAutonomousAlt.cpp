@@ -949,6 +949,10 @@ namespace
 SellJunkHandler g_SellJunkHandler;
 GuildBankDepositHandler g_GuildBankDepositHandler;
 HeldItemCheck g_HeldItemCheck;
+RestockHandler g_RestockHandler;
+RestockCheck g_RestockCheck;
+AutoBehaviorCheck g_AutoBehaviorCheck;
+GroundedCheck g_GroundedCheck;
 }  // namespace
 
 void SetBotServices(SellJunkHandler sell, GuildBankDepositHandler deposit)
@@ -980,6 +984,34 @@ bool IsHeldItem(Player* bot, Item* item)
 {
     return g_HeldItemCheck && bot && item && g_HeldItemCheck(bot, item);
 }
+
+void SetRestockService(RestockHandler restock, RestockCheck needs)
+{
+    g_RestockHandler = std::move(restock);
+    g_RestockCheck = std::move(needs);
+}
+
+bool RepairAndRestock(Player* bot, Creature* vendor, RestockResult& result)
+{
+    result = RestockResult();
+    return g_RestockHandler && bot && vendor && g_RestockHandler(bot, vendor, result);
+}
+
+bool NeedsRestock(Player* bot, VendorItemData const* items)
+{
+    return g_RestockCheck && bot && g_RestockCheck(bot, items);
+}
+
+void SetAutoBehaviorCheck(AutoBehaviorCheck check) { g_AutoBehaviorCheck = std::move(check); }
+
+bool IsAutoBehaviorOn(Player* bot, AutoBehavior behavior)
+{
+    return !g_AutoBehaviorCheck || !bot || g_AutoBehaviorCheck(bot, behavior);
+}
+
+void SetGroundedCheck(GroundedCheck check) { g_GroundedCheck = std::move(check); }
+
+bool StaysGrounded(Player* bot) { return g_GroundedCheck && bot && g_GroundedCheck(bot); }
 
 Item* StoreStacked(Player* bot, uint32 itemId, uint32 count)
 {

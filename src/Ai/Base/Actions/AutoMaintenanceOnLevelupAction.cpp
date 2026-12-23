@@ -65,6 +65,9 @@ void AutoMaintenanceOnLevelupAction::AutoPickTalents()
     if (bot->GetFreeTalentPoints() <= 0)
         return;
 
+    if (!TofuAutonomousAlt::IsAutoBehaviorOn(bot, TofuAutonomousAlt::AutoBehavior::Talents))
+        return;
+
     PlayerbotFactory factory(bot, bot->GetLevel());
     factory.InitTalentsTree(true, true, isRandomBot);
     factory.InitPetTalents();
@@ -91,6 +94,9 @@ void AutoMaintenanceOnLevelupAction::AutoLearnSpell()
 void AutoMaintenanceOnLevelupAction::LearnSpells(std::ostringstream* out)
 {
     BroadcastHelper::BroadcastLevelup(botAI, bot);
+    if (!TofuAutonomousAlt::IsAutoBehaviorOn(bot, TofuAutonomousAlt::AutoBehavior::Spells))
+        return;
+
     // Tofu: autonomous alts pay for class-trainer spells only (no free professions, riding, weapon skills, or pet).
     bool const autonomousAlt =
         TofuAutonomousAlt::IsActive(bot) && TofuAutonomousAlt::GetSettings().learnTrainerSpells;

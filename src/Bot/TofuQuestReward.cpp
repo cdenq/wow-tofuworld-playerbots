@@ -20,6 +20,7 @@
 #include "QuestDef.h"
 #include "RandomPlayerbotMgr.h"
 #include "StatsWeightCalculator.h"
+#include "TofuAutonomousAlt.h"
 
 namespace TofuQuestReward
 {
@@ -183,6 +184,8 @@ uint32 Pick(Player* bot, PlayerbotAI* botAI, Quest const* quest, bool& upgrade)
 void EquipPicked(PlayerbotAI* botAI, Quest const* quest, uint32 choice)
 {
     if (!botAI || !quest || choice >= QUEST_REWARD_CHOICES_COUNT)
+        return;
+    if (!TofuAutonomousAlt::IsAutoBehaviorOn(botAI->GetBot(), TofuAutonomousAlt::AutoBehavior::Equip))
         return;
     uint32 const itemId = quest->RewardChoiceItemId[choice];
     if (!itemId)

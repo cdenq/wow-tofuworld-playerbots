@@ -29,6 +29,7 @@ class SpellInfo;
 class Unit;
 class WorldObject;
 struct ItemTemplate;
+struct VendorItemData;
 
 namespace TofuAutonomousAlt
 {
@@ -216,6 +217,47 @@ bool DepositToGuildBank(Player* bot, WorldObject* bank, uint32& deposited, uint3
 using HeldItemCheck = std::function<bool(Player* bot, Item* item)>;
 void SetHeldItemCheck(HeldItemCheck check);
 bool IsHeldItem(Player* bot, Item* item);
+
+// Repair and restock for one bot at a vendor, registered by mod-autonomous-altbots like the services above.
+// RepairAndRestock: what the multibox vendor step does after the sale (repairs at a vendor that repairs, buys ammo and
+// class reagents from its list), for the bot's gold; false when the bot cannot interact with it. Map thread of the bot.
+// NeedsRestock: whether that would buy anything from this vendor list; with no list, whether the bot is short of ammo
+// or a class reagent at all. With no handler set, both return false.
+struct RestockResult
+{
+    uint32 repairCost = 0;  // copper
+    uint32 restockCost = 0;
+    std::vector<uint32> bought;  // item ids
+    bool stillBroken = false;    // not enough gold to repair everything
+    bool shortOfGold = false;    // not enough gold to restock
+};
+using RestockHandler = std::function<bool(Player* bot, Creature* vendor, RestockResult& result)>;
+using RestockCheck = std::function<bool(Player* bot, VendorItemData const* items)>;
+void SetRestockService(RestockHandler restock, RestockCheck needs);
+bool RepairAndRestock(Player* bot, Creature* vendor, RestockResult& result);
+bool NeedsRestock(Player* bot, VendorItemData const* items);
+
+// Automatic behaviors a player can turn off per bot (mod-tofubots-adjustments, Unbot's Manage Auto-Behaviors window).
+// Off stops only what happens by itself: the bot's commands still do it. With no check set, all are on.
+enum class AutoBehavior : uint8
+{
+    GuildBank,    // deposit items and gold when the player opens the guild bank
+    Vendor,       // sell junk, repair, and restock when he opens a vendor
+    Hearthstone,  // set the hearthstone where he sets his
+    Spells,       // learn class spells at level-up and when he opens a class trainer
+    Talents,      // spend talent points at level-up
+    Equip,        // put on better gear it receives
+    Count
+};
+using AutoBehaviorCheck = std::function<bool(Player* bot, AutoBehavior behavior)>;
+void SetAutoBehaviorCheck(AutoBehaviorCheck check);
+bool IsAutoBehaviorOn(Player* bot, AutoBehavior behavior);
+
+// Bots told to stay on the ground beside a flying master (mod-tofubots-adjustments, the mount setting): the movement
+// step then never puts a bot on a flying mount in the air. With no check set, false. Map thread of the bot.
+using GroundedCheck = std::function<bool(Player* bot)>;
+void SetGroundedCheck(GroundedCheck check);
+bool StaysGrounded(Player* bot);
 
 // Items given to a bot by code (not bought through a vendor packet): stores count of itemId the way a vendor purchase
 // does (CanStoreNewItem with NULL_BAG, then StoreNewItem), so existing stacks in any bag (quivers and ammo pouches

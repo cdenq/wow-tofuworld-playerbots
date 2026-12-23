@@ -12,6 +12,7 @@
 #include "ItemVisitors.h"
 #include "Playerbots.h"
 #include "StatsWeightCalculator.h"
+#include "TofuAutonomousAlt.h"
 #include <utility>
 
 bool EquipAction::Execute(Event event)
@@ -407,6 +408,13 @@ bool EquipUpgradesPacketAction::Execute(Event event)
     }
 
     ItemIds items = SelectInventoryItemsToEquip();
+    // Tofu: with automatic equipping off, only ammo is put on, so a hunter keeps shooting.
+    if (!TofuAutonomousAlt::IsAutoBehaviorOn(bot, TofuAutonomousAlt::AutoBehavior::Equip))
+        std::erase_if(items, [](uint32 itemId)
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+            return !proto || proto->InventoryType != INVTYPE_AMMO;
+        });
     EquipItems(items);
     return true;
 }
