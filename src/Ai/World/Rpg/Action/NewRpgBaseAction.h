@@ -34,7 +34,8 @@ public:
 
 protected:
     /* MOVEMENT RELATED */
-    bool MoveFarTo(WorldPosition dest);
+    // Tofu: without `teleportWhenStuck` the bot never teleports to a destination it cannot reach.
+    bool MoveFarTo(WorldPosition dest, bool teleportWhenStuck = true);
     bool MoveWorldObjectTo(ObjectGuid guid, float distance = INTERACTION_DISTANCE);
     bool MoveRandomNear(float moveStep = 50.0f, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL, WorldObject* center = nullptr);
     bool ForceToWait(uint32 duration, MovementPriority priority = MovementPriority::MOVEMENT_NORMAL);

@@ -66,8 +66,8 @@ struct Settings
     std::vector<double> nerveWeights;
     std::vector<double> tenacityWeights;
     float nerveHealth = 30.0f;
-    uint32 appetiteMin = 2;
-    uint32 appetiteMax = 4;
+    uint32 appetiteMin = 1;
+    uint32 appetiteMax = 3;
     bool speak = true;
 };
 
@@ -268,8 +268,10 @@ void Load()
     settings.nerveWeights = ReadWeights("NerveWeights", "20,20,60", NERVE_COUNT);
     settings.tenacityWeights = ReadWeights("TenacityWeights", "1,1,1", TENACITY_COUNT);
     settings.nerveHealth = sConfigMgr->GetOption<float>("Playerbots.TofuTemperament.NerveHealthPct", 30.0f);
-    settings.appetiteMin = std::max<uint32>(1, sConfigMgr->GetOption<uint32>("Playerbots.TofuTemperament.AppetiteMin", 2));
-    settings.appetiteMax = std::max(settings.appetiteMin, sConfigMgr->GetOption<uint32>("Playerbots.TofuTemperament.AppetiteMax", 4));
+    uint32 const appetiteMin = sConfigMgr->GetOption<uint32>("Playerbots.TofuTemperament.AppetiteMin", 1);
+    uint32 const appetiteMax = sConfigMgr->GetOption<uint32>("Playerbots.TofuTemperament.AppetiteMax", 3);
+    settings.appetiteMin = std::max<uint32>(1, appetiteMin);
+    settings.appetiteMax = std::max(settings.appetiteMin, appetiteMax);
     settings.speak = sConfigMgr->GetOption<bool>("Playerbots.TofuTemperament.Speak", true);
 
     LOG_INFO("server.loading", "TofuTemperament: {} (level cap {}).", settings.enabled ? "enabled" : "disabled",
@@ -292,7 +294,21 @@ bool Applies(Player* bot)
     return !IsClient(bot) && !HasPlayerMaster(bot);
 }
 
-bool MayStartFight(Player* bot, Player* target)
+bool HasHadEnough(Player* bot, ObjectGuid target)
+{
+    if (!Applies(bot))
+        return false;
+
+    std::shared_lock lock(g_Mutex);
+    auto const it = g_Bots.find(Low(bot));
+    if (it == g_Bots.end())
+        return false;
+
+    auto const kills = it->second.kills.find(target.GetCounter());
+    return kills != it->second.kills.end() && kills->second >= it->second.appetite;
+}
+
+bool IsPrey(Player* bot, Player* target)
 {
     if (!g_Settings.enabled || !bot || !target)
         return true;
@@ -304,31 +320,38 @@ bool MayStartFight(Player* bot, Player* target)
     if (!WithinLevelCap(diff, g_Settings.levelCap))
         return false;
 
-    if (!Applies(bot))
+    Bot self;
+    if (!Applies(bot) || !GetTraits(Low(bot), self))
         return true;
 
-    uint32 const victim = Low(target);
-    uint32 const cooldown = TofuAutonomousAlt::GetGankSettings().victimCooldownMs / IN_MILLISECONDS;
-    {
-        std::shared_lock lock(g_Mutex);
-        auto const it = g_Bots.find(Low(bot));
-        if (it == g_Bots.end())
-            return true;
-
-        Bot const& self = it->second;
-        if (!Attacks(self.disposition, diff))
-            return false;
-        if (auto const kills = self.kills.find(victim); kills != self.kills.end() && kills->second >= self.appetite)
-            return false;
-        if (auto const last = self.lastKill.find(victim); last != self.lastKill.end() && Now() < last->second + cooldown)
-            return false;
-    }
+    if (!Attacks(self.disposition, diff) || HasHadEnough(bot, target->GetGUID()))
+        return false;
 
     // Every bot is honorable toward a Hardcore character, and a Hardcore bot is never a target.
-    if (TofuAutonomousAlt::IsHardcorePlayer(victim) || TofuAutonomousAlt::IsHardcore(target))
+    if (TofuAutonomousAlt::IsHardcorePlayer(Low(target)) || TofuAutonomousAlt::IsHardcore(target))
         return IsClient(target) && Attacks(Disposition::HONORABLE, diff);
 
     return true;
+}
+
+bool MayStartFight(Player* bot, Player* target)
+{
+    if (!g_Settings.enabled || !bot || !target)
+        return true;
+
+    if (!IsPrey(bot, target))
+        return false;
+    if (!Applies(bot))
+        return true;
+
+    uint32 const cooldown = TofuAutonomousAlt::GetGankSettings().victimCooldownMs / IN_MILLISECONDS;
+    std::shared_lock lock(g_Mutex);
+    auto const it = g_Bots.find(Low(bot));
+    if (it == g_Bots.end())
+        return true;
+
+    auto const last = it->second.lastKill.find(Low(target));
+    return last == it->second.lastKill.end() || Now() >= last->second + cooldown;
 }
 
 bool UpdateRunning(Player* bot)

@@ -42,7 +42,7 @@
 #include "G3D/Vector2.h"
 #include "TofuAutonomousAlt.h"
 
-bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
+bool NewRpgBaseAction::MoveFarTo(WorldPosition dest, bool teleportWhenStuck)
 {
     if (dest == WorldPosition())
         return false;
@@ -120,7 +120,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         botAI->rpgInfo.stuckTs = getMSTime();
         botAI->rpgInfo.stuckAttempts = 0;
     }
-    else if (!inCombat && ++botAI->rpgInfo.stuckAttempts >= 5 &&
+    else if (teleportWhenStuck && !inCombat && ++botAI->rpgInfo.stuckAttempts >= 5 &&
              GetMSTimeDiffToNow(botAI->rpgInfo.stuckTs) >= stuckTime)
     {
         // No meaningful progress toward dest for `stuckTime`: fall

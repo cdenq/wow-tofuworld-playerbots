@@ -875,6 +875,9 @@ public:
     void Init();
 
     FlightMasterInfo const* GetNearestFlightMasterInfo(Player* bot) const;
+    // Tofu: the flight master this team can use (its own or neutral) nearest to `pos`, or nullptr. Leaves out those in
+    // Undercity, Thunder Bluff, and Dalaran, because a bot cannot ride out of these cities.
+    FlightMasterInfo const* GetNearestRideableFlightMaster(TeamId team, WorldPosition const& pos) const;
     std::vector<std::vector<uint32>> GetOptimalFlightDestinations(Player* bot);
     const std::vector<WorldLocation> GetTeleportLocations(Player* bot);
     const std::vector<WorldLocation> GetTeleportLocations(Player* bot, uint32 level);

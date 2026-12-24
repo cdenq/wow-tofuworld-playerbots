@@ -172,14 +172,14 @@ Playerbots.TofuTemperament.EliteWeights = "0,10,10,30,40,10"
 Playerbots.TofuTemperament.NerveHealthPct = 30
 Playerbots.TofuTemperament.NerveWeights = "20,20,60"
 Playerbots.TofuTemperament.TenacityWeights = "1,1,1"
-Playerbots.TofuTemperament.AppetiteMin = 2
-Playerbots.TofuTemperament.AppetiteMax = 4
+Playerbots.TofuTemperament.AppetiteMin = 1
+Playerbots.TofuTemperament.AppetiteMax = 3
 Playerbots.TofuTemperament.Speak = 1
 
 # Tofu: what the fixed population's bots spend their time on: World (leveling in the zones of their level), City (a stay in a city, from level 10), and Hunting (gankers and assassins, run by mod-autonomous-altbots, only while there is someone to hunt). Shares are percent of time, in that order; a mode that is not possible gives its time to the others. Adventurers have no modes and keep the stock city teleports (ProbTeleToBankers). Needs TofuPopulation.Enable = 1. Read at server start only.
 #   Enable            - 0 (off) or 1
 #   WorldMinMinutes, WorldMaxMinutes, CityMinMinutes, CityMaxMinutes - how long a bot stays in a mode
-#   HuntingMaxMinutes - the longest hunt; it ends earlier with no victim left
+#   HuntingMaxMinutes - the longest hunt; it ends earlier when the bot has had enough of its victim or has nobody to hunt
 Playerbots.TofuModes.Enable = 0
 Playerbots.TofuModes.NormalShares = "75,25,0"
 Playerbots.TofuModes.GankerShares = "20,25,55"

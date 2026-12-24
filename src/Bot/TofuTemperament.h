@@ -36,9 +36,15 @@ uint32 LevelCap();
 // Any thread. True for a random bot with a temperament (rolled at login) that no player leads.
 bool Applies(Player* bot);
 
-// Any thread. Whether the bot may start a fight with this character: guild, level cap, and, when Applies(bot),
-// disposition, the Hardcore rule, and appetite. The caller handles self-defense and the flag. True while disabled.
+// Any thread. Whether the bot fights this character at all: guild, level cap, and, when Applies(bot), disposition, the
+// Hardcore rule, and appetite. True while disabled.
+bool IsPrey(Player* bot, Player* target);
+
+// Any thread. IsPrey, and the kill cooldown is over. The caller handles self-defense and the flag. True while disabled.
 bool MayStartFight(Player* bot, Player* target);
+
+// Any thread. The bot has killed this character as often as its appetite wants.
+bool HasHadEnough(Player* bot, ObjectGuid target);
 
 // Map thread of the bot, from the trigger "tofu run": keeps track of whether the bot is running, and starts or stops.
 bool UpdateRunning(Player* bot);

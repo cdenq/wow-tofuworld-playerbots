@@ -42,7 +42,7 @@ std::mutex g_GankKillMutex;
 std::unordered_map<ObjectGuid::LowType, uint32> g_GankKilledAt;  // victim -> getMSTime() of the kill
 
 std::mutex g_GankTargetMutex;
-std::unordered_map<ObjectGuid::LowType, ObjectGuid::LowType> g_AssassinTargets;  // assassin -> its victim
+std::unordered_map<ObjectGuid::LowType, GankClaim> g_GankClaims;  // map ganker or assassin -> its victim
 
 constexpr uint32 OPEN_WORLD_MAPS[] = {0, 1, 530, 571};  // Eastern Kingdoms, Kalimdor, Outland, Northrend
 
@@ -63,12 +63,17 @@ bool AreaHasFlag(uint32 areaId, uint32 flag)
 // A game client drives the character (a selfbot is a real client with a PlayerbotAI).
 bool IsClientPlayer(Player* player) { return IsRealPlayer(player) || IsSelfBot(player); }
 
-// The victim the assassin has claimed, or 0.
-ObjectGuid::LowType ClaimedTarget(ObjectGuid::LowType assassin)
+bool ClaimsVictims(GankTier tier) { return tier == GankTier::MAP || tier == GankTier::ASSASSIN; }
+
+bool IsForbiddenPlace(uint32 zoneId, uint32 areaId)
 {
-    std::lock_guard lock(g_GankTargetMutex);
-    auto const itr = g_AssassinTargets.find(assassin);
-    return itr != g_AssassinTargets.end() ? itr->second : 0;
+    if (sPlayerbotAIConfig.IsPvpProhibited(zoneId, areaId))
+        return true;
+
+    for (uint32 id : {zoneId, areaId})
+        if (AreaHasFlag(id, AREA_FLAG_CAPITAL) || AreaHasFlag(id, AREA_FLAG_SANCTUARY))
+            return true;
+    return false;
 }
 }  // namespace
 
@@ -152,17 +157,17 @@ bool IsGankGuild(uint32 guildId)
 
 bool IsGankTargetTaken(Player* ganker, Player* victim)
 {
-    if (!ganker || !victim || GetGankTier(ganker) != GankTier::ASSASSIN)
+    GankTier const tier = GetGankTier(ganker);
+    if (!victim || !ClaimsVictims(tier))
         return false;
 
-    uint32 const cap = std::max<uint32>(1, GetGankSettings().assassinMaxPerVictim);
+    uint32 const cap = tier == GankTier::ASSASSIN ? std::max<uint32>(1, GetGankSettings().assassinMaxPerVictim) : 1;
     ObjectGuid::LowType const self = ganker->GetGUID().GetCounter();
-    ObjectGuid::LowType const target = victim->GetGUID().GetCounter();
 
     std::lock_guard lock(g_GankTargetMutex);
     uint32 others = 0;
-    for (auto const& [assassin, victimGuid] : g_AssassinTargets)
-        if (assassin != self && victimGuid == target && ++others >= cap)
+    for (auto const& [guid, claim] : g_GankClaims)
+        if (guid != self && claim.tier == tier && claim.victim == victim->GetGUID() && ++others >= cap)
             return true;
 
     return false;
@@ -170,29 +175,42 @@ bool IsGankTargetTaken(Player* ganker, Player* victim)
 
 bool ClaimGankTarget(Player* ganker, Player* victim)
 {
-    if (!ganker || !victim || GetGankTier(ganker) != GankTier::ASSASSIN)
+    GankTier const tier = GetGankTier(ganker);
+    if (!victim || !ClaimsVictims(tier))
         return true;
 
     if (IsGankTargetTaken(ganker, victim))
         return false;
 
+    GankClaim claim;
+    claim.victim = victim->GetGUID();
+    claim.tier = tier;
+    if (tier == GankTier::MAP)
+        claim.zoneId = victim->GetZoneId();
+
     std::lock_guard lock(g_GankTargetMutex);
-    g_AssassinTargets[ganker->GetGUID().GetCounter()] = victim->GetGUID().GetCounter();
+    g_GankClaims[ganker->GetGUID().GetCounter()] = claim;
     return true;
 }
 
 void ReleaseGankTarget(ObjectGuid::LowType ganker)
 {
     std::lock_guard lock(g_GankTargetMutex);
-    g_AssassinTargets.erase(ganker);
+    g_GankClaims.erase(ganker);
 }
 
-void ReleaseGankTarget(ObjectGuid::LowType ganker, ObjectGuid::LowType victim)
+GankClaim GetGankClaim(ObjectGuid::LowType ganker)
 {
     std::lock_guard lock(g_GankTargetMutex);
-    auto const itr = g_AssassinTargets.find(ganker);
-    if (itr != g_AssassinTargets.end() && itr->second == victim)
-        g_AssassinTargets.erase(itr);
+    auto const itr = g_GankClaims.find(ganker);
+    return itr != g_GankClaims.end() ? itr->second : GankClaim();
+}
+
+void SetGankRideStuck(ObjectGuid::LowType ganker, bool stuck)
+{
+    std::lock_guard lock(g_GankTargetMutex);
+    if (auto const itr = g_GankClaims.find(ganker); itr != g_GankClaims.end())
+        itr->second.stuck = stuck;
 }
 
 bool IsHunting(Player* bot)
@@ -238,15 +256,9 @@ bool IsOnGankCooldown(ObjectGuid::LowType victim)
     return false;
 }
 
-bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
+bool IsGankPrey(Player* ganker, Player* victim)
 {
-    if (!ganker || !victim || ganker == victim || !victim->IsInWorld() || !victim->IsAlive())
-        return false;
-
-    if (victim->GetTeamId() == ganker->GetTeamId() || !victim->IsPvP() || victim->IsGameMaster())
-        return false;
-
-    if (victim->IsInFlight() || victim->InBattleground() || victim->InArena() || !IsOpenWorldMapId(victim->GetMapId()))
+    if (!ganker || !victim || ganker == victim || victim->GetTeamId() == ganker->GetTeamId())
         return false;
 
     if (ganker->GetGroup() && victim->GetGroup() == ganker->GetGroup())
@@ -256,15 +268,6 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     // Map gankers and assassins are in different guilds, so they still hunt each other.
     if (ganker->GetGuildId() && victim->GetGuildId() == ganker->GetGuildId())
         return false;
-
-    uint32 const zoneId = victim->GetZoneId();
-    uint32 const areaId = victim->GetAreaId();
-    if (sPlayerbotAIConfig.IsPvpProhibited(zoneId, areaId))
-        return false;
-
-    for (uint32 id : {zoneId, areaId})
-        if (AreaHasFlag(id, AREA_FLAG_CAPITAL) || AreaHasFlag(id, AREA_FLAG_SANCTUARY))
-            return false;
 
     GankSettings const settings = GetGankSettings();
     GankTier const tier = GetGankTier(ganker);
@@ -276,24 +279,8 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
             return false;
     }
 
-    if (sameMapOnly)
-    {
-        bool const farRange = tier == GankTier::MAP ||
-                              (tier == GankTier::ASSASSIN &&
-                               ClaimedTarget(ganker->GetGUID().GetCounter()) == victim->GetGUID().GetCounter());
-        float const range = farRange ? settings.mapHuntRange : settings.huntRange;
-        if (victim->GetMapId() != ganker->GetMapId() || !ganker->IsWithinDist(victim, range))
-            return false;
-
-        if (!ganker->IsValidAttackTarget(victim))
-            return false;
-    }
-
-    if (IsOnGankCooldown(victim->GetGUID().GetCounter()))
-        return false;
-
-    // The guild, the level cap, and for a random bot its disposition, the Hardcore rule, and its appetite.
-    if (!TofuTemperament::MayStartFight(ganker, victim))
+    // The level cap, and for a random bot its disposition, the Hardcore rule, and its appetite.
+    if (!TofuTemperament::IsPrey(ganker, victim))
         return false;
     if (TofuTemperament::Applies(ganker))
         return true;
@@ -316,6 +303,45 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     return levelDiff >= 0 && levelDiff <= int32(settings.maxLevelsBelow);
 }
 
+bool CanReachGankVictim(Player* victim)
+{
+    return victim && victim->IsInWorld() && !victim->IsInFlight() && !victim->InBattleground() &&
+           !victim->InArena() && IsOpenWorldMapId(victim->GetMapId()) &&
+           !IsForbiddenPlace(victim->GetZoneId(), victim->GetAreaId());
+}
+
+bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
+{
+    if (!ganker || !CanReachGankVictim(victim) || !victim->IsAlive() || !victim->IsPvP() || victim->IsGameMaster())
+        return false;
+
+    if (sameMapOnly)
+    {
+        if (victim->GetMapId() != ganker->GetMapId())
+            return false;
+
+        GankClaim const claim = GetGankClaim(ganker->GetGUID().GetCounter());
+        if (claim.victim == victim->GetGUID())
+        {
+            if (claim.zoneId && victim->GetZoneId() != claim.zoneId)
+                return false;
+        }
+        else if (!ganker->IsWithinDist(victim, GetGankSettings().huntRange))
+            return false;
+
+        if (!ganker->IsValidAttackTarget(victim))
+            return false;
+    }
+
+    return !IsOnGankCooldown(victim->GetGUID().GetCounter()) && IsGankPrey(ganker, victim) &&
+           TofuTemperament::MayStartFight(ganker, victim);
+}
+
+bool IsInGankZone(Player* ganker, Player* victim)
+{
+    return victim->GetMapId() == ganker->GetMapId() && victim->GetZoneId() == ganker->GetZoneId();
+}
+
 bool HasGankVictim(Player* ganker)
 {
     GankTier const tier = GetGankTier(ganker);
@@ -333,7 +359,7 @@ bool HasGankVictim(Player* ganker)
 
     for (Player* victim : world)
     {
-        if ((tier == GankTier::MAP && victim->GetMapId() != ganker->GetMapId()))
+        if (tier == GankTier::MAP && !IsInGankZone(ganker, victim))
             continue;
         if (IsGankVictim(ganker, victim, false) && !IsGankTargetTaken(ganker, victim))
             return true;
@@ -346,14 +372,6 @@ Player* FindGankVictim(Player* ganker)
     if (!ganker || !ganker->IsInWorld())
         return nullptr;
 
-    // An assassin first looks for the victim it came for.
-    if (ObjectGuid::LowType const claimed = ClaimedTarget(ganker->GetGUID().GetCounter()))
-    {
-        Player* victim = ObjectAccessor::GetPlayer(*ganker, ObjectGuid::Create<HighGuid::Player>(claimed));
-        if (victim && IsGankVictim(ganker, victim, true))
-            return victim;
-    }
-
     Map* map = ganker->GetMap();
     if (!map)
         return nullptr;
@@ -365,7 +383,7 @@ Player* FindGankVictim(Player* ganker)
     for (auto const& ref : map->GetPlayers())
     {
         Player* candidate = ref.GetSource();
-        if (!IsGankVictim(ganker, candidate, true) || IsGankTargetTaken(ganker, candidate))
+        if (!IsGankVictim(ganker, candidate, true))
             continue;
 
         bool const isClient = IsClientPlayer(candidate);

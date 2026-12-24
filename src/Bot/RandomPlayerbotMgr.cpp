@@ -1086,6 +1086,7 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                           Refresh(bot);
                       }
                       TofuModes::OnHuntEnded(death.guid);
+                      TofuAutonomousAlt::SetHunting(death.guid, false);  // the module then ends the hunt
                       TofuTeleportForLevel(bot, death.zoneId);
                       if (!bot->IsBeingTeleported())
                           return false;
@@ -1145,9 +1146,9 @@ void RandomPlayerbotMgr::TofuUpdateMode(Player* bot)
             botAI->rpgInfo.ChangeToIdle();
             break;
         case Mode::WORLD:
-            // Back to the zones of its level: from a city, from a hunt, and for an assassin after a login too, since
-            // it may have logged out far away.
-            if (inCapital || current == Mode::CITY || current == Mode::HUNTING ||
+            // Back to the zones of its level: from a city, and for an assassin from a hunt or after a login, since it
+            // may have logged out far away. A map ganker hunts in the zone it is in anyway.
+            if (inCapital || current == Mode::CITY ||
                 (current != Mode::WORLD && TofuPopulation::HasRole(guid, TofuPopulation::Role::ASSASSIN)))
             {
                 TofuTeleportForLevel(bot);

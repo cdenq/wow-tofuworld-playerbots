@@ -4404,6 +4404,31 @@ TravelMgr::FlightMasterInfo const* TravelMgr::GetNearestFlightMasterInfo(Player*
     return nearest;
 }
 
+TravelMgr::FlightMasterInfo const* TravelMgr::GetNearestRideableFlightMaster(TeamId team,
+                                                                             WorldPosition const& pos) const
+{
+    constexpr uint32 ZONE_UNDERCITY = 1497;
+    constexpr uint32 ZONE_THUNDER_BLUFF = 1638;
+    constexpr uint32 ZONE_DALARAN = 4395;
+
+    FlightMasterInfo const* nearest = nullptr;
+    float nearestDistance = std::numeric_limits<float>::max();
+    for (auto const& [dbGuid, info] : team == TEAM_ALLIANCE ? allianceFlightMasterCache : hordeFlightMasterCache)
+    {
+        if (info.pos.GetMapId() != pos.GetMapId() || info.zoneId == ZONE_UNDERCITY ||
+            info.zoneId == ZONE_THUNDER_BLUFF || info.zoneId == ZONE_DALARAN)
+            continue;
+
+        float const distance = pos.GetExactDist2dSq(info.pos);
+        if (distance < nearestDistance)
+        {
+            nearestDistance = distance;
+            nearest = &info;
+        }
+    }
+    return nearest;
+}
+
 std::vector<uint32> TravelMgr::GetFlightNodesInZone(uint32 zoneId, TeamId team, uint32 excludeNode) const
 {
     auto const& cache = (team == TEAM_ALLIANCE) ? allianceFlightMasterCache : hordeFlightMasterCache;
