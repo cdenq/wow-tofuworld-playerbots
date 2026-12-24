@@ -237,7 +237,7 @@ void SetRestockService(RestockHandler restock, RestockCheck needs);
 bool RepairAndRestock(Player* bot, Creature* vendor, RestockResult& result);
 bool NeedsRestock(Player* bot, VendorItemData const* items);
 
-// Automatic behaviors a player can turn off per bot (mod-tofubots-adjustments, Unbot's Manage Auto-Behaviors window).
+// Automatic behaviors a player can turn off per bot (mod-tofubots-adjustments, TofuBot's Manage Auto-Behaviors window).
 // Off stops only what happens by itself: the bot's commands still do it. With no check set, all are on.
 enum class AutoBehavior : uint8
 {

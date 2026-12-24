@@ -293,7 +293,7 @@ bool ListSpellsAction::Execute(Event event)
     std::sort(spells.begin(), spells.end(), CompareSpells);
 
     // CHANGE: Send the full spell list again so client-side addons
-    // (e.g. Multibot / Unbot) can reconstruct the
+    // (e.g. Multibot / TofuBot) can reconstruct the
     // complete spellbook for configuration. The heavy part that caused
     // freezes before was the old CompareSpells implementation scanning
     // the entire SkillLineAbility DBC on every comparison. With the new

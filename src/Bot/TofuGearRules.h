@@ -1,5 +1,5 @@
 /*
- * Tofu Worldview: what a player lets his own bots wear, roll for, and loot (mod-tofubots-adjustments, Unbot's Manage Auto-Behaviors window). The module sets the lookups at startup; without them, and for every other bot, stock rules hold.
+ * Tofu Worldview: what a player lets his own bots wear, roll for, and loot (mod-tofubots-adjustments, TofuBot's Manage Auto-Behaviors window). The module sets the lookups at startup; without them, and for every other bot, stock rules hold.
  */
 
 #ifndef PLAYERBOTS_TOFUGEARRULES_H

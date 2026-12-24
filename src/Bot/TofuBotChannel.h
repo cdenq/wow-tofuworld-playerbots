@@ -4,7 +4,7 @@
  * mod-tofubots-adjustments sets the handlers (its "Playerbots" chat channel); with no handler set, playerbots behaves
  * as stock. PlayerbotAI::TellMasterNoFacing offers every message it would whisper to Tell (answeringWhisper is true
  * when the bot is answering a whisper command of the last 2 seconds, so a handler can leave those as whispers for
- * addons such as Unbot that read them), and PlayerbotMgr::CheckTellErrors offers its grouped error line to Notice.
+ * addons such as TofuBot that read them), and PlayerbotMgr::CheckTellErrors offers its grouped error line to Notice.
  * A handler returns true when it delivered the message; playerbots then sends nothing itself.
  *
  * Released under the GNU GPL v2 license, like the rest of mod-playerbots.
