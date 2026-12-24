@@ -6,6 +6,7 @@
 
 #include "PlayerbotMgr.h"
 #include "TofuBotChannel.h"
+#include "TofuBotPermit.h"
 #include "PlayerbotsDatabase.h"
 #include "BroadcastHelper.h"
 #include "ChannelMgr.h"
@@ -116,7 +117,8 @@ void PlayerbotHolder::AddPlayerBot(ObjectGuid playerGuid, uint32 masterAccountId
     std::ostringstream out;
     std::string botName;
     sCharacterCache->GetCharacterNameByGuid(playerGuid, botName);
-    if (!isRndbot && !sameAccount && !sameGuild && !addClassBot && !linkedAccount)
+    // Tofu: or a module permits this one login (TofuBotPermit.h).
+    if (!isRndbot && !sameAccount && !sameGuild && !addClassBot && !linkedAccount && !TofuBotPermit::Allows(masterAccountId, playerGuid))
     {
         allowed = false;
         out << "Failure: You are not allowed to control bot " << botName.c_str();
