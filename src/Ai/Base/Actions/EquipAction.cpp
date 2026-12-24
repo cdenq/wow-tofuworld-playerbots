@@ -13,6 +13,9 @@
 #include "Playerbots.h"
 #include "StatsWeightCalculator.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuGearRules.h"
+
+#include <algorithm>
 #include <utility>
 
 bool EquipAction::Execute(Event event)
@@ -415,6 +418,16 @@ bool EquipUpgradesPacketAction::Execute(Event event)
             ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
             return !proto || proto->InventoryType != INVTYPE_AMMO;
         });
+    // Tofu: only what the bot's player lets it put on by itself (soulbound, also traded, or anything). Ammo always is.
+    CollectItemsVisitor held;
+    IterateItems(&held, ITERATE_ITEMS_IN_BAGS);
+    std::erase_if(items, [this, &held](uint32 itemId)
+    {
+        ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
+        if (proto && proto->InventoryType == INVTYPE_AMMO)
+            return false;
+        return std::none_of(held.items.begin(), held.items.end(), [this, itemId](Item* item) { return item && item->GetEntry() == itemId && TofuGearRules::MayWear(bot, item); });
+    });
     EquipItems(items);
     return true;
 }

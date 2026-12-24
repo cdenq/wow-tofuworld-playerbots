@@ -12,6 +12,20 @@
 #include "ObjectMgr.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "TofuGearRules.h"
+
+namespace
+{
+// Tofu: an upgrade by playerbots' own gear check that the bot does not have already, or an armor token of its class.
+bool IsUpgrade(ItemTemplate const* proto, ItemUsage usage, Player* bot)
+{
+    if (proto->Class == ITEM_CLASS_MISC && proto->SubClass == ITEM_SUBCLASS_JUNK && proto->Quality == ITEM_QUALITY_EPIC)
+        return CanBotUseToken(proto, bot);
+    if (proto->Class != ITEM_CLASS_WEAPON && proto->Class != ITEM_CLASS_ARMOR)
+        return false;
+    return (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP) && !RollUniqueCheck(proto, bot);
+}
+}  // namespace
 
 bool LootRollAction::Execute(Event /*event*/)
 {
@@ -100,6 +114,11 @@ bool LootRollAction::Execute(Event /*event*/)
         else if (vote == GREED && !sPlayerbotAIConfig.LootGreedRollLevel)
             vote = PASS;
 
+        // Tofu: a player's own bots vote by the rule he set for them, not by the conf keys.
+        TofuGearRules::Roll const rule = TofuGearRules::RollOf(bot);
+        if (rule != TofuGearRules::Roll::Stock)
+            vote = rule == TofuGearRules::Roll::Unneeding ? PASS : IsUpgrade(proto, usage, bot) ? NEED : rule == TofuGearRules::Roll::Greedy ? GREED : PASS;
+
         switch (group->GetLootMethod())
         {
             case MASTER_LOOT:
@@ -107,7 +126,11 @@ bool LootRollAction::Execute(Event /*event*/)
                 group->CountRollVote(bot->GetGUID(), guid, PASS);
                 break;
             default:
-                group->CountRollVote(bot->GetGUID(), guid, vote);
+                if (rule == TofuGearRules::Roll::Stock)
+                    group->CountRollVote(bot->GetGUID(), guid, vote);
+                // Tofu: the core refuses a vote the item does not allow (Need on another class's armor), so the next lower one is cast.
+                else if (!group->CountRollVote(bot->GetGUID(), guid, vote) && (vote != NEED || !group->CountRollVote(bot->GetGUID(), guid, GREED)))
+                    group->CountRollVote(bot->GetGUID(), guid, PASS);
                 break;
         }
         voted = true;
