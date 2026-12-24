@@ -620,6 +620,12 @@ std::vector<uint32> Pick(std::unordered_set<uint32> const& botSet, uint32 count,
     return picks;
 }
 
+void EndSession(uint32 guid)
+{
+    if (auto it = g_Bots.find(guid); it != g_Bots.end())
+        it->second.sessionLeft = 0;
+}
+
 bool ChecksRestart(uint32 guid)
 {
     auto it = g_Bots.find(guid);

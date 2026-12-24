@@ -31,6 +31,7 @@
 #include "SessionScript.h"
 #include "TofuAutonomousAlt.h"
 #include "TofuPopulation.h"
+#include "TofuTemperament.h"
 #include "WorldScript.h"
 #include "cmath"
 
@@ -142,7 +143,10 @@ public:
         PLAYERHOOK_CAN_PLAYER_USE_GUILD_CHAT,
         PLAYERHOOK_CAN_PLAYER_USE_CHANNEL_CHAT,
         PLAYERHOOK_ON_GIVE_EXP,
-        PLAYERHOOK_ON_BEFORE_TELEPORT
+        PLAYERHOOK_ON_BEFORE_TELEPORT,
+        PLAYERHOOK_ON_PVP_KILL,
+        PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE,
+        PLAYERHOOK_ON_PLAYER_JUST_DIED
     }) {}
 
     void OnPlayerLogin(Player* player) override
@@ -379,6 +383,20 @@ public:
 
         ApplyRandomBotXPRate(player, amount);
     }
+
+    // Tofu: appetite and tenacity (TofuTemperament). The two kill hooks run before the death hook. A pet's kill is its
+    // owner's.
+    void OnPlayerPVPKill(Player* killer, Player* killed) override { TofuTemperament::OnKill(killer, killed); }
+
+    void OnPlayerKilledByCreature(Creature* killer, Player* killed) override
+    {
+        if (Player* owner = killer ? killer->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr)
+            TofuTemperament::OnKill(owner, killed);
+        else
+            TofuTemperament::OnKilledByCreature(killed);
+    }
+
+    void OnPlayerJustDied(Player* player) override { TofuTemperament::OnDied(player); }
 
 private:
     void ApplyRandomBotXPRate(Player* player, uint32& amount)

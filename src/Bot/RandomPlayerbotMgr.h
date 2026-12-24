@@ -12,6 +12,7 @@
 #include "ObjectGuid.h"
 #include "PlayerbotCommandServer.h"
 #include "PlayerbotMgr.h"
+#include "TofuTemperament.h"
 #include <algorithm>
 #include <array>
 #include <mutex>
@@ -311,6 +312,9 @@ private:
     // Tofu: the fixed population (TofuPopulation) in place of the two above, and a bot's restart of its bracket.
     void TofuRotateBots(bool mayLogIn, bool mayLogOut);
     bool TofuRestartBot(Player* bot);
+    // Tofu: PvP flags and deaths (TofuTemperament) of the online random bots.
+    void TofuUpdateBehavior();
+    std::vector<TofuTemperament::Death> _tofuDeaths;  // waiting for the bot to be moved
     bool _tofuSetFilled = false;  // the set has reached its size once since the server start
     uint32 _tofuRestartsThisUpdate = 0;
     uint32 GetScheduledBotCount();

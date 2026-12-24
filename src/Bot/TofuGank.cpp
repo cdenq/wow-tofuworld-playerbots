@@ -13,10 +13,12 @@
 #include <shared_mutex>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "DBCStores.h"
 #include "Group.h"
 #include "Map.h"
+#include "ObjectAccessor.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotAIConfig.h"
@@ -24,6 +26,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuTemperament.h"
 
 namespace TofuAutonomousAlt
 {
@@ -59,6 +62,14 @@ bool AreaHasFlag(uint32 areaId, uint32 flag)
 
 // A game client drives the character (a selfbot is a real client with a PlayerbotAI).
 bool IsClientPlayer(Player* player) { return IsRealPlayer(player) || IsSelfBot(player); }
+
+// The victim the assassin has claimed, or 0.
+ObjectGuid::LowType ClaimedTarget(ObjectGuid::LowType assassin)
+{
+    std::lock_guard lock(g_GankTargetMutex);
+    auto const itr = g_AssassinTargets.find(assassin);
+    return itr != g_AssassinTargets.end() ? itr->second : 0;
+}
 }  // namespace
 
 void SetGankSettings(GankSettings const& settings)
@@ -176,6 +187,14 @@ void ReleaseGankTarget(ObjectGuid::LowType ganker)
     g_AssassinTargets.erase(ganker);
 }
 
+void ReleaseGankTarget(ObjectGuid::LowType ganker, ObjectGuid::LowType victim)
+{
+    std::lock_guard lock(g_GankTargetMutex);
+    auto const itr = g_AssassinTargets.find(ganker);
+    if (itr != g_AssassinTargets.end() && itr->second == victim)
+        g_AssassinTargets.erase(itr);
+}
+
 bool IsHunting(Player* bot)
 {
     if (!IsGanker(bot))
@@ -250,9 +269,19 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     GankSettings const settings = GetGankSettings();
     GankTier const tier = GetGankTier(ganker);
 
+    if (tier == GankTier::ASSASSIN && !IsClientPlayer(victim))
+    {
+        bool const randomBot = sRandomPlayerbotMgr.IsRandomBot(victim) || sRandomPlayerbotMgr.IsAddclassBot(victim);
+        if (randomBot ? !settings.assassinTargetRandomBots : !settings.assassinTargetAltbots)
+            return false;
+    }
+
     if (sameMapOnly)
     {
-        float const range = tier == GankTier::MAP ? settings.mapHuntRange : settings.huntRange;
+        bool const farRange = tier == GankTier::MAP ||
+                              (tier == GankTier::ASSASSIN &&
+                               ClaimedTarget(ganker->GetGUID().GetCounter()) == victim->GetGUID().GetCounter());
+        float const range = farRange ? settings.mapHuntRange : settings.huntRange;
         if (victim->GetMapId() != ganker->GetMapId() || !ganker->IsWithinDist(victim, range))
             return false;
 
@@ -262,6 +291,12 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
 
     if (IsOnGankCooldown(victim->GetGUID().GetCounter()))
         return false;
+
+    // The guild, the level cap, and for a random bot its disposition, the Hardcore rule, and its appetite.
+    if (!TofuTemperament::MayStartFight(ganker, victim))
+        return false;
+    if (TofuTemperament::Applies(ganker))
+        return true;
 
     int32 const levelDiff = int32(ganker->GetLevel()) - int32(victim->GetLevel());  // above 0: the ganker is higher
 
@@ -281,10 +316,43 @@ bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly)
     return levelDiff >= 0 && levelDiff <= int32(settings.maxLevelsBelow);
 }
 
+bool HasGankVictim(Player* ganker)
+{
+    GankTier const tier = GetGankTier(ganker);
+    if (tier == GankTier::NONE || !ganker->IsInWorld())
+        return false;
+
+    // Copied, so that nothing called below takes the registry lock a second time.
+    std::vector<Player*> world;
+    {
+        std::shared_lock lock(*HashMapHolder<Player>::GetLock());
+        for (auto const& [guid, player] : ObjectAccessor::GetPlayers())
+            if (player && player->IsInWorld())
+                world.push_back(player);
+    }
+
+    for (Player* victim : world)
+    {
+        if ((tier == GankTier::MAP && victim->GetMapId() != ganker->GetMapId()))
+            continue;
+        if (IsGankVictim(ganker, victim, false) && !IsGankTargetTaken(ganker, victim))
+            return true;
+    }
+    return false;
+}
+
 Player* FindGankVictim(Player* ganker)
 {
     if (!ganker || !ganker->IsInWorld())
         return nullptr;
+
+    // An assassin first looks for the victim it came for.
+    if (ObjectGuid::LowType const claimed = ClaimedTarget(ganker->GetGUID().GetCounter()))
+    {
+        Player* victim = ObjectAccessor::GetPlayer(*ganker, ObjectGuid::Create<HighGuid::Player>(claimed));
+        if (victim && IsGankVictim(ganker, victim, true))
+            return victim;
+    }
 
     Map* map = ganker->GetMap();
     if (!map)

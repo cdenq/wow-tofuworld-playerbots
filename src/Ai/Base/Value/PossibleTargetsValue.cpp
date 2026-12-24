@@ -16,6 +16,7 @@
 #include "SpellAuraDefines.h"
 #include "SpellAuraEffects.h"
 #include "SpellMgr.h"
+#include "TofuTemperament.h"
 #include "Unit.h"
 
 // Level difference thresholds for attack probability
@@ -71,6 +72,19 @@ bool PossibleTargetsValue::AcceptUnit(Unit* unit)
         // Skip restrictions if in duel with this player
         if (bot->duel && bot->duel->Opponent == unit)
             return true;
+
+        // Tofu: temperament. A fight that is on is never dropped here; before one, the level cap holds for every bot
+        // no player leads, and a random bot goes by its disposition instead of the chances below.
+        if (TofuTemperament::Enabled() && !botAI->HasGameClientMaster())
+        {
+            Player* target = unit->ToPlayer();
+            if (bot->IsInCombatWith(unit) || bot->InBattlefield())
+                return true;
+            if (!TofuTemperament::MayStartFight(bot, target))
+                return false;
+            if (TofuTemperament::Applies(bot))
+                return true;
+        }
 
         // Capital cities - no restrictions
         uint32 zoneId = bot->GetZoneId();
@@ -131,6 +145,15 @@ bool PossibleTargetsValue::AcceptUnit(Unit* unit)
             // Ex: attackChance=75: hash 0-74 = attack (75%), hash 75-99 = don't attack (25%)
             return (hash % 100) < attackChance;
         }
+    }
+    // Tofu: a player's pet, minion, or totem counts as its owner.
+    else if (TofuTemperament::Enabled() && !botAI->HasGameClientMaster() && !bot->InBattleground() && !bot->InArena() &&
+             !bot->InBattlefield())
+    {
+        Player* owner = unit->GetCharmerOrOwnerPlayerOrPlayerItself();
+        if (owner && owner != bot && !bot->IsInCombatWith(unit) && !bot->IsInCombatWith(owner) &&
+            !(bot->duel && bot->duel->Opponent == owner) && !TofuTemperament::MayStartFight(bot, owner))
+            return false;
     }
 
     return true;

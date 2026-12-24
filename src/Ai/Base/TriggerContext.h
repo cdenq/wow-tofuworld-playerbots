@@ -14,6 +14,7 @@
 #include "GuildTriggers.h"
 #include "HealthTriggers.h"
 #include "TofuHardcoreStrategy.h"
+#include "TofuTemperamentStrategy.h"
 #include "RacialsStrategy.h"
 #include "TofuCraftStrategy.h"
 #include "TofuPartyStrategy.h"
@@ -64,6 +65,8 @@ public:
         creators["tofu hub errand"] = &TriggerContext::tofu_hub_errand;
         creators["tofu gank hunt"] = &TriggerContext::tofu_gank_hunt;
         creators["tofu gank flee"] = &TriggerContext::tofu_gank_flee;
+        creators["tofu run"] = &TriggerContext::tofu_run;
+        creators["tofu greet"] = &TriggerContext::tofu_greet;
         creators["low health"] = &TriggerContext::LowHealth;
         creators["medium health"] = &TriggerContext::MediumHealth;
         creators["almost full health"] = &TriggerContext::AlmostFullHealth;
@@ -344,6 +347,8 @@ private:
     static Trigger* tofu_hub_errand(PlayerbotAI* botAI) { return new TofuHubErrandTrigger(botAI); }
     static Trigger* tofu_gank_hunt(PlayerbotAI* botAI) { return new TofuGankHuntTrigger(botAI); }
     static Trigger* tofu_gank_flee(PlayerbotAI* botAI) { return new TofuGankFleeTrigger(botAI); }
+    static Trigger* tofu_run(PlayerbotAI* botAI) { return new TofuRunTrigger(botAI); }
+    static Trigger* tofu_greet(PlayerbotAI* botAI) { return new TofuGreetTrigger(botAI); }
     static Trigger* TargetCriticalHealth(PlayerbotAI* botAI) { return new TargetCriticalHealthTrigger(botAI); }
     static Trigger* LowMana(PlayerbotAI* botAI) { return new LowManaTrigger(botAI); }
     static Trigger* MediumMana(PlayerbotAI* botAI) { return new MediumManaTrigger(botAI); }

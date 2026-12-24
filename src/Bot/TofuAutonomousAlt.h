@@ -420,6 +420,8 @@ struct GankSettings
     float mapHuntRange = 1000.0f;  // a map ganker's search range, on its own map
     uint32 assassinHardcoreWindow = 1;  // an assassin attacks a Hardcore victim at most this many levels apart
     uint32 assassinMaxPerVictim = 1;  // assassins hunting one victim at a time
+    bool assassinTargetAltbots = true;  // assassins hunt players' and autonomous altbots too
+    bool assassinTargetRandomBots = true;  // assassins hunt random and addclass bots too
 };
 
 enum class GankTier : uint8
@@ -447,10 +449,13 @@ bool IsHunting(Player* bot);
 // members prefer very large guilds, so they never leave one for its size.
 bool IsGankGuild(uint32 guildId);
 
-// Assassins share victims: at most assassinMaxPerVictim assassins have one victim at a time. Claim returns false when
-// the victim is taken (always true for other tiers, which are not counted). Map threads and the world thread.
+// Assassins share victims: at most assassinMaxPerVictim assassins have one victim at a time. The module claims the
+// victim before the assassin travels to it, and the assassin then looks for it within mapHuntRange. Claim returns false
+// when the victim is taken (always true for other tiers, which are not counted). Map threads and the world thread.
 bool ClaimGankTarget(Player* ganker, Player* victim);
 void ReleaseGankTarget(ObjectGuid::LowType ganker);
+// Releases the claim only when it is on this victim.
+void ReleaseGankTarget(ObjectGuid::LowType ganker, ObjectGuid::LowType victim);
 bool IsGankTargetTaken(Player* ganker, Player* victim);
 
 // Characters in the world whose Hardcore challenge is active (every character but random and addclass bots), replaced
@@ -466,8 +471,13 @@ bool IsOnGankCooldown(ObjectGuid::LowType victim);
 // a map ganker, else huntRange); without, any open-world victim counts (the module choosing a hunting ground on the
 // world thread). Hardcore victims must be real players (a game client, a selfbot included); a Hardcore bot is never a
 // victim. An assassin's Hardcore victim is at most assassinHardcoreWindow levels apart; other tiers use the
-// hardcoreMaxLevels window.
+// hardcoreMaxLevels window. A random ganker with a temperament goes by TofuTemperament::MayStartFight instead of the
+// level windows; the level cap of TofuTemperament holds for every ganker.
 bool IsGankVictim(Player* ganker, Player* victim, bool sameMapOnly);
+
+// World thread: whether any character is a victim the random ganker could hunt now: on its map for a map ganker,
+// anywhere and not taken for an assassin.
+bool HasGankVictim(Player* ganker);
 
 // The best victim on the ganker's map within its range: real players before bots, then the nearest; an assassin skips
 // victims other assassins have taken. Map thread.

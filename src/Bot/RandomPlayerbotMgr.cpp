@@ -1034,6 +1034,68 @@ void RandomPlayerbotMgr::TofuRotateBots(bool mayLogIn, bool mayLogOut)
     }
     if (currentBots.size() >= target)
         _tofuSetFilled = true;
+
+    TofuUpdateBehavior();
+}
+
+void RandomPlayerbotMgr::TofuUpdateBehavior()
+{
+    if (!TofuTemperament::Enabled())
+        return;
+
+    constexpr uint32 CORPSE_SECONDS = 20;           // a bot that goes away stays dead at least this long
+    constexpr uint32 CORPSE_WATCHED_SECONDS = 120;  // and this long while a player is near
+    constexpr uint32 GIVE_UP_SECONDS = 600;
+
+    for (TofuTemperament::Death const& death : TofuTemperament::TakeDeaths())
+    {
+        std::erase_if(_tofuDeaths, [&death](TofuTemperament::Death const& old) { return old.guid == death.guid; });
+        _tofuDeaths.push_back(death);
+    }
+
+    uint32 const now = static_cast<uint32>(GameTime::GetGameTime().count());
+    std::erase_if(_tofuDeaths,
+                  [&](TofuTemperament::Death const& death)
+                  {
+                      Player* bot = GetPlayerBot(death.guid);
+                      if (!bot || !bot->IsInWorld() || now >= death.time + GIVE_UP_SECONDS)
+                          return true;
+                      if (now < death.time + CORPSE_SECONDS || bot->IsBeingTeleported() || bot->IsInFlight())
+                          return false;
+                      if (bot->GetGroup() || bot->InBattleground() || bot->InBattlegroundQueue() ||
+                          bot->GetMap()->Instanceable())
+                          return true;
+
+                      if (death.outcome == TofuTemperament::AfterDeath::QUIT)
+                      {
+                          TofuPopulation::EndSession(death.guid);
+                          return true;
+                      }
+
+                      PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+                      if (!botAI || bot->IsInCombat())
+                          return false;
+                      if (botAI->HasPlayerNearby(150.0f) && now < death.time + CORPSE_WATCHED_SECONDS)
+                          return false;
+
+                      if (bot->isDead())
+                      {
+                          SetEventValue(death.guid, "dead", 0, 0);
+                          SetEventValue(death.guid, "revive", 0, 0);
+                          Refresh(bot);
+                      }
+                      TofuTeleportForLevel(bot, death.zoneId);
+                      return bot->IsBeingTeleported();
+                  });
+
+    for (uint32 guid : currentBots)
+    {
+        Player* bot = GetPlayerBot(guid);
+        if (!bot || !bot->IsInWorld() || bot->IsDuringRemoveFromWorld())
+            continue;
+        if (!bot->InBattleground() && !bot->InArena())
+            TofuTemperament::ApplyPvPFlag(bot);
+    }
 }
 
 // Tofu: a bot that is done with its level bracket, or outside it, starts it over: quests, talents, skills, spells, worn
@@ -1880,13 +1942,15 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 void RandomPlayerbotMgr::Revive(Player* player)
 {
     uint32 bot = player->GetGUID().GetCounter();
+    bool const revivesHere = TofuTemperament::TakeRevivesHere(bot);  // Tofu: it comes back to what it did
 
     // LOG_INFO("playerbots", "Bot {} revived", player->GetName().c_str());
     SetEventValue(bot, "dead", 0, 0);
     SetEventValue(bot, "revive", 0, 0);
 
     Refresh(player);
-    RandomTeleportGrindForLevel(player);
+    if (!revivesHere)
+        RandomTeleportGrindForLevel(player);
 }
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>& locs, bool hearth)
@@ -2584,7 +2648,8 @@ void RandomPlayerbotMgr::Refresh(Player* bot)
 
     bot->DurabilityRepairAll(false, 1.0f, false);
     bot->SetFullHealth();
-    bot->SetPvP(sWorld->IsPvPRealm());
+    if (!TofuTemperament::ApplyPvPFlag(bot))  // Tofu: the flag comes from the disposition
+        bot->SetPvP(sWorld->IsPvPRealm());
     PlayerbotFactory factory(bot, bot->GetLevel());
     factory.Refresh();
 
@@ -3175,7 +3240,13 @@ void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
     {
         // ObjectGuid::LowType guid = player->GetGUID().GetCounter(); //not used, conditional could be rewritten for
         // simplicity. line marked for removal.
-        player->SetPvP(sWorld->IsPvPRealm());
+        // Tofu: a new temperament every session; the PvP flag comes from the disposition.
+        if (player->GetSession()->IsHeadless())
+        {
+            TofuTemperament::Roll(player);
+        }
+        if (!TofuTemperament::ApplyPvPFlag(player))
+            player->SetPvP(sWorld->IsPvPRealm());
     }
     // Tofu: an autonomous alt logging in as a bot (headless session; its PlayerbotAI is not attached yet) is not a
     // real player. The same character logged in from a game client still counts.

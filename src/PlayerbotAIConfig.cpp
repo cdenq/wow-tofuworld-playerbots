@@ -18,6 +18,7 @@
 #include "Talentspec.h"
 #include "TofuGearTiers.h"
 #include "TofuPopulation.h"
+#include "TofuTemperament.h"
 #include "TravelMgr.h"
 #include <algorithm>
 #include <cctype>
@@ -183,6 +184,7 @@ bool PlayerbotAIConfig::Initialize()
     RandomGearScoreLimit = sConfigMgr->GetOption<int32>("Playerbots.RandomGearScoreLimit", 0);
     TofuGearTiers::Load();  // Tofu: random bot gear tiers
     TofuPopulation::Load();  // Tofu: fixed random-bot population
+    TofuTemperament::Load();  // Tofu: whom random bots fight, and how
     PreferClassArmorType  = sConfigMgr->GetOption<bool>("Playerbots.PreferClassArmorType", false);
     PreferredSpecWeapons  = sConfigMgr->GetOption<bool>("Playerbots.PreferredSpecWeapons", false);
 

@@ -155,6 +155,27 @@ Playerbots.TofuPopulation.TopStayMinutes = 120
 Playerbots.TofuPopulation.RoleplayerGuild = "Role Players of Azeroth"
 Playerbots.TofuPopulation.EliteGuild = "Method"
 
+# Tofu: temperament of the fixed population's bots, rolled at every login. The disposition says whom a bot starts a fight with, by level: passive nobody (PvP flag off), defensive nobody, fearful 3 or more levels below (and it runs from everyone else), honorable within 2 levels, aggressive up to 4 above and everything below (and it runs from 5 or more above), foolhardy everyone. Every bot but a passive one is PvP-flagged. No bot attacks an unflagged character, and every bot treats a Hardcore character as an honorable one does. Self-defense, duels, battlegrounds, and a battle for Wintergrasp are free. Needs TofuPopulation.Enable = 1. Read at server start only.
+#   Enable          - 0 (off) or 1
+#   LevelCap        - no bot starts a fight with a character this many or more levels below it, whatever its disposition; also holds for autonomous alts and alt gankers (0 = no cap)
+#   NormalWeights, GankerWeights, EliteWeights - weights of passive, defensive, fearful, honorable, aggressive, foolhardy; GankerWeights also for assassins, NormalWeights for every other role
+#   NerveHealthPct  - below this health in a fight with a player, the bot's nerve decides whether it runs
+#   NerveWeights    - weights of stalwart (fights on), skittish (runs for the rest of the fight), calculating (runs while the enemy is healthier)
+#   TenacityWeights - weights of stubborn, steady, flighty: how likely a bot comes back after a death (70, 50, 30 percent), goes to another zone (25, 40, 50), or logs out
+#   AppetiteMin, AppetiteMax - kills of the same character before a bot leaves it alone for the session
+#   Speak           - 1 = passive, defensive, fearful, and running aggressive bots say a line to an enemy player nearby
+Playerbots.TofuTemperament.Enable = 0
+Playerbots.TofuTemperament.LevelCap = 10
+Playerbots.TofuTemperament.NormalWeights = "25,25,15,15,15,5"
+Playerbots.TofuTemperament.GankerWeights = "0,0,15,25,45,15"
+Playerbots.TofuTemperament.EliteWeights = "0,10,10,30,40,10"
+Playerbots.TofuTemperament.NerveHealthPct = 30
+Playerbots.TofuTemperament.NerveWeights = "20,20,60"
+Playerbots.TofuTemperament.TenacityWeights = "1,1,1"
+Playerbots.TofuTemperament.AppetiteMin = 2
+Playerbots.TofuTemperament.AppetiteMax = 4
+Playerbots.TofuTemperament.Speak = 1
+
 ####################################################################################################
 
 ###################################

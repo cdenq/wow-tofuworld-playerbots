@@ -13,6 +13,7 @@
 #include "Playerbots.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuTemperament.h"
 
 namespace
 {
@@ -44,6 +45,10 @@ bool TofuGankFleeTrigger::IsActive()
     if (!bot->IsAlive() || !bot->IsInCombat() || !TofuAutonomousAlt::IsGanker(bot))
         return false;
 
+    // A random bot goes by its nerve ("tofu run").
+    if (TofuTemperament::Applies(bot))
+        return false;
+
     if (bot->GetHealthPct() >= TofuAutonomousAlt::GetGankSettings().fleeHealthPct)
         return false;
 
@@ -66,7 +71,8 @@ bool TofuGankHuntAction::Execute(Event /*event*/)
     if (!victim)
     {
         if (_victim)
-            TofuAutonomousAlt::ReleaseGankTarget(bot->GetGUID().GetCounter());
+            // The victim may be from an earlier hunt; a claim on another one stays.
+            TofuAutonomousAlt::ReleaseGankTarget(bot->GetGUID().GetCounter(), _victim.GetCounter());
 
         _victim.Clear();
         uint32 const now = getMSTime();

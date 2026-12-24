@@ -26,6 +26,7 @@
 #include "SpellMgr.h"
 #include "WarlockAiObjectContext.h"
 #include "WarriorAiObjectContext.h"
+#include "TofuTemperament.h"
 
 namespace
 {
@@ -292,6 +293,10 @@ void AiFactory::AddDefaultCombatStrategies(Player* player, PlayerbotAI* const fa
         engine->addStrategy("avoid aoe", false);
 
     engine->addStrategy("formation", false);
+
+    // Tofu: running from a fight (TofuTemperament).
+    if (TofuTemperament::Enabled() && !player->InBattleground() && sRandomPlayerbotMgr.IsRandomBot(player))
+        engine->addStrategy("tofu temperament", false);
 
     switch (player->getClass())
     {
@@ -588,6 +593,10 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
     if ((sRandomPlayerbotMgr.IsRandomBot(player)) && !player->InBattleground())
     {
         Player* master = facade->GetMaster();
+
+        // Tofu: running from and greeting characters (TofuTemperament).
+        if (TofuTemperament::Enabled())
+            nonCombatEngine->addStrategy("tofu temperament", false);
 
         // let 25% of free bots start duels.
         if (!urand(0, 3))
