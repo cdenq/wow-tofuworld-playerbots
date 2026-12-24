@@ -690,6 +690,17 @@ void PlayerbotAI::HandleCommands()
         tofuCommandType = it->GetType();
         tofuCommandTime = time(nullptr);
 
+        // Tofu: strategy changes apply here, before the engine runs. As queued actions the second of a "co" and "nc"
+        // pair was lost whenever the first rebuilt the running engine, because Engine::Init empties its queue.
+        std::string const strategyCommand = command.substr(0, 3);
+        if (strategyCommand == "co " || strategyCommand == "nc ")
+        {
+            std::string const name = command.substr(0, 2);
+            currentEngine->ExecuteAction(name, Event(name, command.substr(3), owner));
+            it = chatCommands.erase(it);
+            continue;
+        }
+
         if (!helper.ParseChatCommand(command, owner) && it->GetType() == CHAT_MSG_WHISPER)
         {
             // ostringstream out; out << "Unknown command " << command;

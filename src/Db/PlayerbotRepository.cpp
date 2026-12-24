@@ -7,10 +7,34 @@
 #include "PlayerbotRepository.h"
 #include "PlayerbotsDatabase.h"
 #include "AiObjectContext.h"
+#include "Helpers.h"
+#include "RandomPlayerbotMgr.h"
+
+#include <set>
+
+// Tofu: a player's bot always logs in on Defensive and Follow, so the stance and movement strategies of a saved list
+// are left out. Random bots and selfbots keep theirs.
+static std::string WithoutStanceAndMovement(std::string const& strategies)
+{
+    static std::set<std::string> const skipped = {"+follow",  "+stay",    "+hold ground", "+guard",
+                                                  "+runaway", "+passive", "+pacifist",    "+grind",
+                                                  "+move from group"};
+    std::string kept;
+    for (std::string const& strategy : split(strategies, ','))
+    {
+        if (skipped.contains(strategy))
+            continue;
+        if (!kept.empty())
+            kept += ",";
+        kept += strategy;
+    }
+    return kept;
+}
 
 void PlayerbotRepository::Load(PlayerbotAI* botAI)
 {
     ObjectGuid::LowType guid = botAI->GetBot()->GetGUID().GetCounter();
+    bool const resetModes = !sRandomPlayerbotMgr.IsRandomBot(botAI->GetBot()) && !IsSelfBot(botAI->GetBot());
 
     PlayerbotsDatabasePreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_DB_STORE);
     stmt->SetData(0, guid);
@@ -29,13 +53,15 @@ void PlayerbotRepository::Load(PlayerbotAI* botAI)
             {
                 botAI->ClearStrategies(BOT_STATE_COMBAT);
                 botAI->ChangeStrategy("+chat", BOT_STATE_COMBAT);
-                botAI->ChangeStrategy(value, BOT_STATE_COMBAT);
+                botAI->ChangeStrategy(resetModes ? WithoutStanceAndMovement(value) : value, BOT_STATE_COMBAT);
             }
             else if (key == "nc")
             {
                 botAI->ClearStrategies(BOT_STATE_NON_COMBAT);
                 botAI->ChangeStrategy("+chat", BOT_STATE_NON_COMBAT);
-                botAI->ChangeStrategy(value, BOT_STATE_NON_COMBAT);
+                botAI->ChangeStrategy(resetModes ? WithoutStanceAndMovement(value) : value, BOT_STATE_NON_COMBAT);
+                if (resetModes && !botAI->GetBot()->InBattleground())
+                    botAI->ChangeStrategy("+follow", BOT_STATE_NON_COMBAT);
             }
             else if (key == "dead")
                 botAI->ChangeStrategy(value, BOT_STATE_DEAD);
