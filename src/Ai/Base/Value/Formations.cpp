@@ -64,13 +64,45 @@ static bool TofuIsRiding(Unit* unit)
     return form == FORM_TRAVEL || form == FORM_FLIGHT || form == FORM_FLIGHT_EPIC;
 }
 
+// Tofu: whether the formation takes its riding shape (mounted spacing, reach, and camera gap): the master rides, or the bot sits in a vehicle. A bot's own mount or form does not count beside a master on foot: its place would move twice as far out the moment it mounts or shifts to catch up.
+static bool TofuRidingShape(Player* master, Player* bot)
+{
+    return TofuIsRiding(master) || (bot && bot->GetVehicle()) || (!master && TofuIsRiding(bot));
+}
+
+// Tofu: how far from the master the farthest place of a shape may be, close and wide (Chris, 2026-12-24); twice that in the riding shape. More bots stand closer together instead. Under the 30 yards at which a druid shifts to catch up, and inside healing range.
+static constexpr float TOFU_REACH_CLOSE = 18.0f;
+static constexpr float TOFU_REACH_WIDE = 26.0f;
+static constexpr float TOFU_REACH_RIDING_SCALE = 2.0f;
+
+static float TofuReach(Player* master, Player* bot, bool wide)
+{
+    return (wide ? TOFU_REACH_WIDE : TOFU_REACH_CLOSE) * (TofuRidingShape(master, bot) ? TOFU_REACH_RIDING_SCALE : 1.0f);
+}
+
+// Tofu: slot tolerance of a shape whose bots stand gap yards apart: as Formation::GetSlotMaxDistance, but from the gap once it is tighter than the spacing, so the inner bots of a squeezed shape hold still and neighbours do not swap places.
+static float TofuGapTolerance(Player* master, Player* bot, float gap, float spacing)
+{
+    float const tight = std::min(gap, spacing);
+    if (ValidateTargetContext(master, bot) && bot->GetExactDist2d(master) < 0.75f * tight)
+        return 0.0f;
+
+    return 0.5f * tight;
+}
+
+// Tofu: the row spacing at which rows of five, the outermost depth rows from the master, stay within reach.
+static float TofuRowGap(float spacing, float depth, float reach)
+{
+    return std::min(spacing, reach / std::hypot(2.0f, depth));
+}
+
 // Tofu: width of the gap straight behind the master that the fan leaves free while riding (40 degrees), so mounted bots stay out of the camera's line.
 static constexpr float TOFU_CAMERA_GAP = static_cast<float>(M_PI) * 2.0f / 9.0f;
 
 float Formation::GetMountScale()
 {
     Player* master = GetMaster();
-    if (TofuIsRiding(master) || TofuIsRiding(bot))
+    if (TofuRidingShape(master, bot))
         return sPlayerbotAIConfig.FormationMountedScale;
 
     return 1.0f;
@@ -144,7 +176,7 @@ float Formation::GetFanAngle(uint32& slotCount)
         index = std::distance(roster.begin(), it);
 
     float const facing = master ? master->GetOrientation() : bot->GetOrientation();
-    float const gap = (master && (TofuIsRiding(master) || TofuIsRiding(bot))) ? TOFU_CAMERA_GAP : 0.0f;
+    float const gap = (master && TofuRidingShape(master, bot)) ? TOFU_CAMERA_GAP : 0.0f;
     float const usable = static_cast<float>(M_PI) - gap;
     float const wing = usable / 2.0f;
     float const along = usable * (index + 0.5f) / slotCount;
@@ -211,11 +243,8 @@ WorldLocation MoveAheadFormation::GetLocation()
     // Tofu: a riding bot gets off only within 10 yards of a master on foot (TOFU_CATCH_UP_DISTANCE and the riding table of mod-tofubots-adjustments), so until it is off, a place farther out is pulled in to him.
     float constexpr PULL_FROM = 7.5f;
     float constexpr PULL_TO = 6.0f;
-    // A druid farther than 30 yards from a master on foot shifts to catch up (mod-tofubots-adjustments, DruidForms.TravelDistance): pulled in from such a place it would shift, get off, walk back, and shift again.
-    float constexpr DRUID_STAYS_FROM = 28.0f;
     float const away = master->GetExactDist2d(loc.GetPositionX(), loc.GetPositionY());
-    if (!bot->GetVehicle() && TofuIsRiding(bot) && !TofuIsRiding(master) && away > PULL_FROM &&
-        (bot->getClass() != CLASS_DRUID || away < DRUID_STAYS_FROM))
+    if (!bot->GetVehicle() && TofuIsRiding(bot) && !TofuIsRiding(master) && away > PULL_FROM)
     {
         float const side = master->GetAngle(loc.GetPositionX(), loc.GetPositionY());
         loc = TofuCollide(master->GetPositionX() + std::cos(side) * PULL_TO,
@@ -289,7 +318,11 @@ public:
 private:
     float GetRange(Player* master)
     {
-        return (TofuIsRiding(master) || TofuIsRiding(bot)) ? GetSpacing() : sPlayerbotAIConfig.FollowDistance;
+        if (TofuRidingShape(master, bot))
+            return GetSpacing();
+
+        // A bot still on its mount beside a master on foot keeps the mounted distance: it stands behind him, not in a slot.
+        return TofuIsRiding(bot) ? GetSpacing() * sPlayerbotAIConfig.FormationMountedScale : sPlayerbotAIConfig.FollowDistance;
     }
 };
 
@@ -298,7 +331,7 @@ class QueueFormation : public MoveAheadFormation
 public:
     QueueFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "queue") {}
 
-    // Tofu: single file straight behind the master, the n-th follower n spacings back; before, each bot followed the one ahead of it at FollowDistance and the stock full-circle follow angle, so the file curled.
+    // Tofu: single file straight behind the master, the n-th follower n gaps back; before, each bot followed the one ahead of it at FollowDistance and the stock full-circle follow angle, so the file curled.
     WorldLocation GetLocationInternal() override
     {
         if (!GetMaster())
@@ -310,13 +343,21 @@ public:
             return Formation::NullLocation;
 
         float const index = static_cast<float>(std::distance(followers.begin(), it));
-        return TofuOffsetLocation(0.0f, (index + 1.0f) * GetSpacing() * GetWideScale());
+        return TofuOffsetLocation(0.0f, (index + 1.0f) * GetGap(followers.size()));
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
+    float GetMaxDistance() override { return TofuGapTolerance(GetMaster(), bot, GetGap(GetFollowers().size()), GetSpacing()); }  // Tofu
+
+private:
+    // Tofu: the last bot stands at most the reach behind the master.
+    float GetGap(size_t count)
+    {
+        float const reach = TofuReach(GetMaster(), bot, TofuIsWide());
+        return std::min(GetSpacing() * GetWideScale(), reach / static_cast<float>(std::max<size_t>(1, count)));
+    }
 };
 
-// Tofu: a V with the master at its point: followers ordered tanks, melee, ranged, healers alternate left and right, the n-th pair n spacings back and n spacings out, so the line straight behind the master stays free. Replaces the stock role-row arrow (Arrow.cpp, removed; its rows are the ranks formation).
+// Tofu: a V with the master at its point: followers ordered tanks, melee, ranged, healers alternate left and right, the n-th pair n gaps back and n gaps out, so the line straight behind the master stays free. Replaces the stock role-row arrow (Arrow.cpp, removed; its rows are the ranks formation).
 class ArrowFormation : public MoveAheadFormation
 {
 public:
@@ -334,12 +375,21 @@ public:
 
         uint32 const index = std::distance(followers.begin(), it);
         float const step = static_cast<float>(index / 2 + 1);
-        float const spacing = GetSpacing() * GetWideScale();
-        float const side = (index % 2 == 0 ? -1.0f : 1.0f) * step * spacing;
-        return TofuOffsetLocation(side, step * spacing);
+        float const gap = GetGap(followers.size());
+        float const side = (index % 2 == 0 ? -1.0f : 1.0f) * step * gap;
+        return TofuOffsetLocation(side, step * gap);
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+    float GetMaxDistance() override { return TofuGapTolerance(GetMaster(), bot, GetGap(GetFollowers().size()), GetSpacing()); }
+
+private:
+    // The last pair stands at most the reach from the master, along the arm of the V.
+    float GetGap(size_t count)
+    {
+        float const pairs = static_cast<float>(std::max<size_t>(1, (count + 1) / 2));
+        float const reach = TofuReach(GetMaster(), bot, TofuIsWide());
+        return std::min(GetSpacing() * GetWideScale(), reach / (pairs * std::sqrt(2.0f)));
+    }
 };
 
 // Tofu: rows by role, front to back: tanks, melee, then ranged and healers; the master stands in the middle of the first row of his own role, so tanks are in front of him unless he tanks. Each row centred, at most five per row, overflow rows behind their own.
@@ -354,36 +404,64 @@ public:
         if (!master)
             return Formation::NullLocation;
 
+        std::array<std::vector<Player*>, 3> const ranks = GetRanks();
+        uint32 const masterRank = RankOf(master);
+        uint32 const botRank = RankOf(bot);
+        uint32 rows = 0;
+        float const depth = static_cast<float>(FirstRow(ranks, masterRank, botRank, rows)) -
+                            static_cast<float>(FirstRow(ranks, masterRank, masterRank, rows));
+        return TofuRowLocation(ranks[botRank], botRank == masterRank, PER_ROW, master->GetPositionX(),
+                               master->GetPositionY(), master->GetPositionZ(), master->GetOrientation(),
+                               GetGap(ranks, masterRank), depth, 1.0f);
+    }
+
+    float GetMaxDistance() override
+    {
+        Player* master = GetMaster();
+        if (!master)
+            return GetSlotMaxDistance();
+
+        return TofuGapTolerance(master, bot, GetGap(GetRanks(), RankOf(master)), GetSpacing());
+    }
+
+private:
+    static constexpr uint32 PER_ROW = 5;
+
+    std::array<std::vector<Player*>, 3> GetRanks()
+    {
         std::array<std::vector<Player*>, 3> ranks;
         for (Player* member : GetFollowers())
             ranks[RankOf(member)].push_back(member);
 
-        uint32 constexpr PER_ROW = 5;
-        uint32 const masterRank = RankOf(master);
-        uint32 const botRank = RankOf(bot);
-        uint32 row = 0;
-        uint32 masterRow = 0;
-        uint32 botRow = 0;
-        for (uint32 rank = 0; rank < ranks.size(); ++rank)
-        {
-            if (rank == masterRank)
-                masterRow = row;
-            if (rank == botRank)
-                botRow = row;
-
-            uint32 const people = static_cast<uint32>(ranks[rank].size()) + (rank == masterRank ? 1 : 0);
-            row += (people + PER_ROW - 1) / PER_ROW;
-        }
-
-        float const depth = static_cast<float>(botRow) - static_cast<float>(masterRow);
-        return TofuRowLocation(ranks[botRank], botRank == masterRank, PER_ROW, master->GetPositionX(),
-                               master->GetPositionY(), master->GetPositionZ(), master->GetOrientation(), GetRowSpacing(),
-                               depth, 1.0f);
+        return ranks;
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+    // The first row of a rank, counted from the front; rows is the number of rows in all.
+    static uint32 FirstRow(std::array<std::vector<Player*>, 3> const& ranks, uint32 masterRank, uint32 wanted, uint32& rows)
+    {
+        uint32 first = 0;
+        rows = 0;
+        for (uint32 rank = 0; rank < ranks.size(); ++rank)
+        {
+            if (rank == wanted)
+                first = rows;
 
-private:
+            uint32 const people = static_cast<uint32>(ranks[rank].size()) + (rank == masterRank ? 1 : 0);
+            rows += (people + PER_ROW - 1) / PER_ROW;
+        }
+
+        return first;
+    }
+
+    // The outermost row, in front or behind, stays within reach of the master.
+    float GetGap(std::array<std::vector<Player*>, 3> const& ranks, uint32 masterRank)
+    {
+        uint32 rows = 0;
+        uint32 const masterRow = FirstRow(ranks, masterRank, masterRank, rows);
+        uint32 const behind = rows - 1 - masterRow;
+        return TofuRowGap(GetRowSpacing(), static_cast<float>(std::max(masterRow, behind)), TofuReach(GetMaster(), bot, TofuIsWide()));
+    }
+
     static uint32 RankOf(Player* player) { return std::min<uint32>(TofuRoleOrder(player), 2); }
 };
 
@@ -402,7 +480,7 @@ public:
 
         uint32 slots = 1;
         float angle = GetFanAngle(slots);
-        float const range = 2.0f * GetSpacing() * GetWideScale();
+        float const range = std::min(2.0f * GetSpacing() * GetWideScale(), TofuReach(master, bot, TofuIsWide()));
         float x = master->GetPositionX() + cos(angle) * range;
         float y = master->GetPositionY() + sin(angle) * range;
         float z = master->GetPositionZ() + master->GetHoverHeight();
@@ -444,7 +522,7 @@ public:
         int32 const middle = (count - 1) / 2;
         int32 const place = index % 2 == 0 ? middle - outward : middle + outward;
 
-        float const gap = (TofuIsRiding(master) || TofuIsRiding(bot)) ? TOFU_CAMERA_GAP : 0.0f;
+        float const gap = TofuRidingShape(master, bot) ? TOFU_CAMERA_GAP : 0.0f;
         float const usable = 2.0f * static_cast<float>(M_PI) - gap;
         float const angle = usable * ((place + 0.5f) / count - 0.5f);
         float const range = GetRange();
@@ -460,7 +538,7 @@ public:
     }
 
 private:
-    float GetRange() { return 2.0f * GetSpacing() * GetWideScale(); }
+    float GetRange() { return std::min(2.0f * GetSpacing() * GetWideScale(), TofuReach(GetMaster(), bot, TofuIsWide())); }
 };
 
 class LineFormation : public MoveAheadFormation
@@ -479,6 +557,27 @@ public:
         if (!master)
             return Formation::NullLocation;
 
+        std::vector<Player*> const players = GetPlayers(group, master);
+        return TofuRowLocation(players, true, PER_ROW, master->GetPositionX(), master->GetPositionY(),
+                               master->GetPositionZ(), master->GetOrientation(), GetGap(players.size()), 0.0f, 1.0f);
+    }
+
+    // Tofu
+    float GetMaxDistance() override
+    {
+        Group* group = bot->GetGroup();
+        Player* master = GetMaster();
+        if (!group || !master)
+            return GetSlotMaxDistance();
+
+        return TofuGapTolerance(master, bot, GetGap(GetPlayers(group, master).size()), GetSpacing());
+    }
+
+private:
+    static constexpr uint32 PER_ROW = 5;
+
+    static std::vector<Player*> GetPlayers(Group* group, Player* master)
+    {
         std::vector<Player*> players;
         players.reserve(group->GetMembersCount());
 
@@ -491,11 +590,14 @@ public:
             players.push_back(member);
         }
 
-        return TofuRowLocation(players, true, 5, master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(),
-                               master->GetOrientation(), GetRowSpacing(), 0.0f, 1.0f);
+        return players;
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }  // Tofu
+    // Tofu: the last row stays within reach; the master's own place counts in the first row.
+    float GetGap(size_t count)
+    {
+        return TofuRowGap(GetRowSpacing(), static_cast<float>(count / PER_ROW), TofuReach(GetMaster(), bot, TofuIsWide()));
+    }
 };
 
 // Tofu: two groups: tanks and melee in rows of five with the master in the middle of the first one, ranged and healers in rows of five 20 yards behind him.
@@ -512,23 +614,52 @@ public:
 
         std::vector<Player*> front;
         std::vector<Player*> back;
-        for (Player* member : GetFollowersByRole())
-            (IsBack(member) ? back : front).push_back(member);
+        GetGroups(front, back);
 
-        uint32 constexpr PER_ROW = 5;
         bool const isBack = IsBack(bot);
-        float const spacing = GetRowSpacing();
-        // The front group's rows, the master's place included, never reach the back group.
-        float const frontRows = static_cast<float>((front.size() + PER_ROW) / PER_ROW);
-        float const depth = isBack ? std::max(BACK_DISTANCE / spacing, frontRows) : 0.0f;
+        float const spacing = GetGap(front.size(), back.size());
+        float const depth = isBack ? BackDepth(front.size(), spacing) : 0.0f;
         return TofuRowLocation(isBack ? back : front, !isBack, PER_ROW, master->GetPositionX(), master->GetPositionY(),
                                master->GetPositionZ(), master->GetOrientation(), spacing, depth, 1.0f);
     }
 
-    float GetMaxDistance() override { return GetSlotMaxDistance(); }
+    float GetMaxDistance() override
+    {
+        std::vector<Player*> front;
+        std::vector<Player*> back;
+        GetGroups(front, back);
+        return TofuGapTolerance(GetMaster(), bot, GetGap(front.size(), back.size()), GetSpacing());
+    }
 
 private:
+    static constexpr uint32 PER_ROW = 5;
     static constexpr float BACK_DISTANCE = 20.0f;
+
+    void GetGroups(std::vector<Player*>& front, std::vector<Player*>& back)
+    {
+        for (Player* member : GetFollowersByRole())
+            (IsBack(member) ? back : front).push_back(member);
+    }
+
+    // The back group's first row, in row spacings behind the master: the front group's rows, his place included, never reach it.
+    static float BackDepth(size_t front, float spacing)
+    {
+        return std::max(BACK_DISTANCE / spacing, static_cast<float>((front + PER_ROW) / PER_ROW));
+    }
+
+    // The back group's distance is fixed, so the wide reach holds at both distances and the rows close up until the last one is inside it.
+    float GetGap(size_t front, size_t back)
+    {
+        float constexpr MIN_GAP = 0.5f;
+        float const reach = TofuReach(GetMaster(), bot, true);
+        float const frontDepth = static_cast<float>(front / PER_ROW);
+        float const backRows = back ? static_cast<float>((back - 1) / PER_ROW) : 0.0f;
+        float gap = GetRowSpacing();
+        while (gap > MIN_GAP && gap * std::hypot(2.0f, back ? BackDepth(front, gap) + backRows : frontDepth) > reach)
+            gap *= 0.95f;
+
+        return gap;
+    }
 
     static bool IsBack(Player* player) { return TofuRoleOrder(player) >= 2; }
 };
@@ -569,7 +700,7 @@ private:
     static constexpr float CLOSE_UP_DISTANCE = 20.0f;
 };
 
-// Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, with no second row however many bots there are; the gap between bots shrinks as the row grows so it stays as wide as a four-bot row (two spacings each side), down to 0.4 x spacing, after which the row grows again.
+// Tofu: every bot in one row through the master across his facing, alternating left and right outward from him, with no second row however many bots there are; the gap between bots shrinks as the row grows so it stays as wide as a four-bot row (two spacings each side), down to 0.4 x spacing, after which the row grows again up to the reach.
 class HorizontalLineFormation : public MoveAheadFormation
 {
 public:
@@ -607,7 +738,8 @@ private:
         if (perSide <= 2)
             return spacing;
 
-        return std::max(0.4f * spacing, spacing * 2.0f / static_cast<float>(perSide));
+        float const gap = std::max(0.4f * spacing, spacing * 2.0f / static_cast<float>(perSide));
+        return std::min(gap, TofuReach(GetMaster(), bot, TofuIsWide()) / static_cast<float>(perSide));
     }
 };
 
