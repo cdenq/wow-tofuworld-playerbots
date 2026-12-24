@@ -31,6 +31,7 @@
 #include "SharedDefines.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuModes.h"
 #include "TravelMgr.h"
 #include "WaypointMovementGenerator.h"
 #include "G3D/Vector2.h"
@@ -259,6 +260,10 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
     {
         case RPG_IDLE:
         {
+            // Tofu: a bot on a city stay walks between the NPCs around it or rests, so it does not leave the city.
+            if (TofuModes::IsInCity(bot))
+                return RandomChangeStatus({RPG_WANDER_NPC, RPG_REST});
+
             // Tofu: a Self Crafted alt heads for what its craft goal needs (mining for ore, grinding for leather or
             // cloth) most of the time, when that status is available.
             int32 const preferred = TofuAutonomousAlt::PreferredRpgStatus(botAI);

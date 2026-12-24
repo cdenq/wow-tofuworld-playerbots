@@ -5,6 +5,7 @@
  */
 
 #include "TravelMgr.h"
+#include "TofuModes.h"
 #include "QuestLevelRules.h"
 #include "AreaDefines.h"
 #include "CellImpl.h"
@@ -4444,7 +4445,8 @@ std::vector<std::vector<uint32>> TravelMgr::GetOptimalFlightDestinations(Player*
 
     //Simplify destination delection. Its either target cities (Based on config value) or target world.
     std::vector<uint32> candidateZones;
-    if (botLevel >= 10 && !botInCapital && urand(0, 100) < sPlayerbotAIConfig.ProbTeleToBankers * 100)
+    // Tofu: a bot with modes goes to a city only for a city stay.
+    if (botLevel >= 10 && !botInCapital && !TofuModes::Governs(bot) && urand(0, 100) < sPlayerbotAIConfig.ProbTeleToBankers * 100)
     {
         TeamId botTeam = bot->GetTeamId();
         for (Capital const& capital : capitals)

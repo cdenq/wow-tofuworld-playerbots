@@ -7,6 +7,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "TofuAutonomousAlt.h"
 #include "TofuGearTiers.h"
+#include "TofuModes.h"
 #include "TofuPopulation.h"
 #include "PlayerbotsDatabase.h"
 #include "AiFactory.h"
@@ -1040,7 +1041,7 @@ void RandomPlayerbotMgr::TofuRotateBots(bool mayLogIn, bool mayLogOut)
 
 void RandomPlayerbotMgr::TofuUpdateBehavior()
 {
-    if (!TofuTemperament::Enabled())
+    if (!TofuTemperament::Enabled() && !TofuModes::Enabled())
         return;
 
     constexpr uint32 CORPSE_SECONDS = 20;           // a bot that goes away stays dead at least this long
@@ -1084,8 +1085,12 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                           SetEventValue(death.guid, "revive", 0, 0);
                           Refresh(bot);
                       }
+                      TofuModes::OnHuntEnded(death.guid);
                       TofuTeleportForLevel(bot, death.zoneId);
-                      return bot->IsBeingTeleported();
+                      if (!bot->IsBeingTeleported())
+                          return false;
+                      TofuModes::SendToWorld(death.guid);
+                      return true;
                   });
 
     for (uint32 guid : currentBots)
@@ -1095,7 +1100,65 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
             continue;
         if (!bot->InBattleground() && !bot->InArena())
             TofuTemperament::ApplyPvPFlag(bot);
+        TofuUpdateMode(bot);
     }
+    TofuModes::LogStatus();
+}
+
+// One update of the bot's mode, and the move into the next one.
+void RandomPlayerbotMgr::TofuUpdateMode(Player* bot)
+{
+    using TofuModes::Mode;
+
+    uint32 const guid = bot->GetGUID().GetCounter();
+    if (!TofuModes::Governs(bot))
+        return;
+
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    bool const ready = botAI && bot->IsAlive() && !bot->IsInCombat() && !bot->IsInFlight() &&
+                       !bot->IsBeingTeleported() && !bot->GetGroup() && !bot->InBattleground() &&
+                       !bot->InBattlegroundQueue() && !bot->InBattlefield() && !bot->GetMap()->Instanceable() &&
+                       !botAI->HasGameClientMaster() && !TofuPopulation::ChecksRestart(guid);
+
+    Mode const current = TofuModes::Current(guid);
+    Mode const next = TofuModes::Update(bot, ready);
+
+    // The timed teleport and randomize would end a city stay.
+    if (current == Mode::CITY)
+        TofuPostponeRandomizeAndTeleport(guid, sPlayerbotAIConfig.RandomBotUpdateInterval * 3 + MINUTE);
+
+    if (next == Mode::NONE)
+        return;
+
+    AreaTableEntry const* zone = sAreaTableStore.LookupEntry(bot->GetZoneId());
+    bool const inCapital = zone && (zone->flags & AREA_FLAG_CAPITAL);
+    switch (next)
+    {
+        case Mode::CITY:
+            if (!inCapital)
+            {
+                std::vector<WorldLocation> locs = sTravelMgr.GetCityLocations(bot);
+                RandomTeleport(bot, locs);
+                if (!bot->IsBeingTeleported())
+                    return;  // tried again at the next update
+            }
+            botAI->rpgInfo.ChangeToIdle();
+            break;
+        case Mode::WORLD:
+            // Back to the zones of its level: from a city, from a hunt, and for an assassin after a login too, since
+            // it may have logged out far away.
+            if (inCapital || current == Mode::CITY || current == Mode::HUNTING ||
+                (current != Mode::WORLD && TofuPopulation::HasRole(guid, TofuPopulation::Role::ASSASSIN)))
+            {
+                TofuTeleportForLevel(bot);
+                if (!bot->IsBeingTeleported())
+                    return;
+            }
+            break;
+        default:
+            break;  // the module starts the hunt
+    }
+    TofuModes::Entered(guid, next);
 }
 
 // Tofu: a bot that is done with its level bracket, or outside it, starts it over: quests, talents, skills, spells, worn
@@ -1950,7 +2013,10 @@ void RandomPlayerbotMgr::Revive(Player* player)
 
     Refresh(player);
     if (!revivesHere)
+    {
         RandomTeleportGrindForLevel(player);
+        TofuModes::SendToWorld(bot);
+    }
 }
 
 void RandomPlayerbotMgr::RandomTeleport(Player* bot, std::vector<WorldLocation>& locs, bool hearth)
@@ -2161,7 +2227,8 @@ void RandomPlayerbotMgr::InitArenaTeams()
              RandomPlayerbotFactory::GetBotArenaTeamCount(ARENA_TYPE_5v5), sPlayerbotAIConfig.RandomBotArenaTeam5v5Count);
 }
 
-void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot) { RandomTeleportForLevelImpl(bot, false); }
+// Tofu: a bot with modes goes to a city only for a city stay.
+void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot) { RandomTeleportForLevelImpl(bot, TofuModes::Governs(bot)); }
 
 // Tofu: autonomous alts never take the city branch, which also moves the hearthstone (SetHomebind).
 void RandomPlayerbotMgr::TofuTeleportForLevel(Player* bot, uint32 avoidZoneId)
@@ -3240,10 +3307,11 @@ void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
     {
         // ObjectGuid::LowType guid = player->GetGUID().GetCounter(); //not used, conditional could be rewritten for
         // simplicity. line marked for removal.
-        // Tofu: a new temperament every session; the PvP flag comes from the disposition.
+        // Tofu: a new temperament and mode every session; the PvP flag comes from the disposition.
         if (player->GetSession()->IsHeadless())
         {
             TofuTemperament::Roll(player);
+            TofuModes::OnLogin(player->GetGUID().GetCounter());
         }
         if (!TofuTemperament::ApplyPvPFlag(player))
             player->SetPvP(sWorld->IsPvPRealm());
