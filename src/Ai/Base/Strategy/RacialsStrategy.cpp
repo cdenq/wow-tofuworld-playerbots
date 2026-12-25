@@ -104,9 +104,12 @@ void RacialsStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     if (botAI->HasSpell("gift of the naaru"))
     {
-        // Currently targets self only
         triggers.push_back(new TriggerNode(
             "medium health", { NextAction("gift of the naaru", ACTION_LIGHT_HEAL + 5) }));
+
+        // Tofu: hurt group members too.
+        triggers.push_back(new TriggerNode(
+            "party member medium health", { NextAction("gift of the naaru on party", ACTION_LIGHT_HEAL + 5) }));
     }
 
     if (botAI->HasSpell("lifeblood"))

@@ -117,6 +117,7 @@ public:
         creators["rear flank"] = &ActionContext::rear_flank;
         creators["disperse set"] = &ActionContext::disperse_set;
         creators["gift of the naaru"] = &ActionContext::gift_of_the_naaru;
+        creators["gift of the naaru on party"] = &ActionContext::gift_of_the_naaru_on_party;
         creators["shoot"] = &ActionContext::shoot;
         creators["lifeblood"] = &ActionContext::lifeblood;
         creators["arcane torrent"] = &ActionContext::arcane_torrent;
@@ -349,6 +350,10 @@ private:
     static Action* rear_flank(PlayerbotAI* botAI) { return new RearFlankAction(botAI); }
     static Action* disperse_set(PlayerbotAI* botAI) { return new DisperseSetAction(botAI); }
     static Action* gift_of_the_naaru(PlayerbotAI* botAI) { return new CastGiftOfTheNaaruAction(botAI); }
+    static Action* gift_of_the_naaru_on_party(PlayerbotAI* botAI)
+    {
+        return new HealPartyMemberAction(botAI, "gift of the naaru");
+    }
     static Action* lifeblood(PlayerbotAI* botAI) { return new CastLifeBloodAction(botAI); }
     static Action* arcane_torrent(PlayerbotAI* botAI) { return new CastArcaneTorrentAction(botAI); }
     static Action* pull_my_target(PlayerbotAI* botAI) { return new PullMyTargetAction(botAI); }
