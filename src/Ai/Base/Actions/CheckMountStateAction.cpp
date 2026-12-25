@@ -23,6 +23,10 @@ static constexpr uint32 SPELL_COLD_WEATHER_FLYING = 54197;
 static constexpr float PARACHUTE_LAND_THRESHOLD = 15.0f;
 // Tofu: how close a following bot rides to its master after he dismounts before it dismounts too (yards, 3D).
 static constexpr float TOFU_CATCH_UP_DISTANCE = 10.0f;
+// Tofu: a dismounting bot with ground farther below it than TOFU_FLOOR_TOLERANCE looks for a floor within that tolerance of its height, up to TOFU_FLOOR_PROBE_REACH to the sides (yards).
+static constexpr float TOFU_FLOOR_TOLERANCE = 3.0f;
+static constexpr int32 TOFU_FLOOR_PROBE_REACH = 4;
+static constexpr int32 TOFU_FLOOR_PROBE_DIRECTIONS = 8;
 
 // Preferred mounts per bot, loaded once at startup by LoadPreferredMounts()
 std::unordered_map<uint32, PreferredMountCache> CheckMountStateAction::mountCache;
@@ -287,6 +291,23 @@ void CheckMountStateAction::ClearStaleFlightFlags()
     }
 }
 
+// Tofu: whether there is a floor at the bot's height close beside it.
+static bool TofuHasFloorBeside(Player const* bot)
+{
+    float const z = bot->GetPositionZ();
+    for (int32 distance = 1; distance <= TOFU_FLOOR_PROBE_REACH; ++distance)
+    {
+        for (int32 direction = 0; direction < TOFU_FLOOR_PROBE_DIRECTIONS; ++direction)
+        {
+            float const angle = 2.0f * float(M_PI) * direction / TOFU_FLOOR_PROBE_DIRECTIONS;
+            float const floorZ = bot->GetMapHeight(bot->GetPositionX() + distance * std::cos(angle), bot->GetPositionY() + distance * std::sin(angle), z);
+            if (std::fabs(floorZ - z) <= TOFU_FLOOR_TOLERANCE)
+                return true;
+        }
+    }
+    return false;
+}
+
 void CheckMountStateAction::CompleteDismount(Player* bot)
 {
     if (!bot || !bot->IsInWorld())
@@ -298,6 +319,15 @@ void CheckMountStateAction::CompleteDismount(Player* bot)
 
     float groundZ = startZ;
     bot->UpdateAllowedPositionZ(x, y, groundZ);
+
+    // Tofu: building walls have gaps with no floor in the collision data (the shops of Dalaran), where the ground found is far below the building. A bot in one stands on the floor beside it, so it does not fall.
+    if (startZ - groundZ > TOFU_FLOOR_TOLERANCE && TofuHasFloorBeside(bot))
+    {
+        LOG_INFO("playerbots", "Tofu: {} dismounted over a gap in the floor (map {}, {:.1f} {:.1f} {:.1f}, ground found at {:.1f}), no fall.", bot->GetName(), bot->GetMapId(), x, y, startZ, groundZ);
+        bot->SetFallInformation(0, startZ);
+        bot->RemoveUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR);
+        return;
+    }
 
     bot->GetMotionMaster()->MoveFall();
     MovementInfo fallInfo = bot->m_movementInfo;
