@@ -1303,8 +1303,11 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
     std::string const cmdStr = cmd;
 
     std::unordered_set<std::string> bots;
+    // Tofu: "*" and "!" are filled in here, so they are not looked up as character names below
+    bool expanded = false;
     if (charnameStr == "*" && master)
     {
+        expanded = true;
         Group* group = master->GetGroup();
         if (!group)
         {
@@ -1328,6 +1331,7 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
 
     if (charnameStr == "!" && master && master->GetSession()->GetSecurity() > SEC_GAMEMASTER)
     {
+        expanded = true;
         for (PlayerBotMap::const_iterator i = GetPlayerBotsBegin(); i != GetPlayerBotsEnd(); ++i)
         {
             if (Player* bot = i->second)
@@ -1336,7 +1340,10 @@ std::vector<std::string> PlayerbotHolder::HandlePlayerbotCommand(char const* arg
         }
     }
 
-    std::vector<std::string> chars = split(charnameStr, ',');
+    std::vector<std::string> chars;
+    if (!expanded)
+        chars = split(charnameStr, ',');
+
     for (std::vector<std::string>::iterator i = chars.begin(); i != chars.end(); i++)
     {
         std::string s = *i;
