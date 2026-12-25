@@ -17,6 +17,7 @@
 #include "Playerbots.h"
 #include "PositionValue.h"
 #include "ServerFacade.h"
+#include "TofuBattleDirector.h"
 
 bool IsUnavailableCombatTarget(Player const* player, Unit const* target)
 {
@@ -123,6 +124,9 @@ WsgTeamAssignment WsgTeamAssignmentValue::Calculate()
     Battleground* bg = bot->GetBattleground();
     if (!bg || bg->GetBgTypeID(true) != BATTLEGROUND_WS || !bot->IsAlive() || !bot->IsInWorld())
         return assignment;
+    // Tofu: a bot that follows its player has no job of its own.
+    if (TofuBattleDirector::ObeysPlayer(bot))
+        return assignment;
 
     if (bg->GetStatus() == STATUS_WAIT_JOIN)
     {
@@ -138,6 +142,9 @@ WsgTeamAssignment WsgTeamAssignmentValue::Calculate()
         return assignment;
     }
     if (bg->GetStatus() != STATUS_IN_PROGRESS)
+        return assignment;
+    // Tofu: the team director's job, when it runs.
+    if (TofuBattleDirector::Assign(bot, assignment))
         return assignment;
 
     BattlegroundWS* warsong = static_cast<BattlegroundWS*>(bg);
@@ -157,6 +164,8 @@ WsgTeamAssignment WsgTeamAssignmentValue::Calculate()
             player->GetTeamId() != bot->GetTeamId())
             continue;
         if (!player->GetSession() || !player->GetSession()->IsHeadless())
+            continue;
+        if (TofuBattleDirector::ObeysPlayer(player))
             continue;
         allBots.push_back(guid);
         if (guid == bot->GetGUID())

@@ -36,6 +36,7 @@
 #include "ServerFacade.h"
 #include "TargetedMovementGenerator.h"
 #include "Timer.h"
+#include "TofuBattleDirector.h"
 #include "Vehicle.h"
 #include <algorithm>
 #include <array>
@@ -2595,8 +2596,12 @@ bool BGTactics::selectObjective(bool reset)
             };
             bool enemyObserved = enemyCarrier && bot->CanSeeOrDetect(enemyCarrier);
             bool pursueEnemyCarrier = returnerRole;
+            Position directedSpot;
 
-            if (carryingEnemyFlag)
+            // Tofu: where the team director wants it now, such as the meeting point of its attack group.
+            if (TofuBattleDirector::SpotFor(bot, directedSpot))
+                target.Relocate(directedSpot);
+            else if (carryingEnemyFlag)
             {
                 // A carrier can score only when its own flag is home.
                 GameObject* ownBaseFlag =
