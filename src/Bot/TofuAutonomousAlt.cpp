@@ -907,6 +907,18 @@ bool LeavesTrainingToMultibox(Player* bot)
 namespace
 {
 std::atomic<bool> groupFlights{false};
+std::atomic<TofuAutonomousAlt::SummonCheck> summonCheck{nullptr};
+}
+
+void SetSummonCheck(SummonCheck check)
+{
+    summonCheck = check;
+}
+
+bool MaySummon(Player* summoner, Player* bot)
+{
+    SummonCheck const check = summonCheck;
+    return !check || !summoner || !bot || check(summoner, bot);
 }
 
 void SetGroupFlights(bool enabled)

@@ -92,8 +92,8 @@ enum RestockNeed : uint32
     RESTOCK_BAGS = 0x01,        // bags at or above restockBagPct
     RESTOCK_DURABILITY = 0x02,  // an equipped item below restockDurabilityPct
     RESTOCK_AMMO = 0x04,        // a hunter below the ammo threshold
-    RESTOCK_TOOLS = 0x08,       // Self Crafted: a profession tool is missing
-    RESTOCK_STATION = 0x10,     // Self Crafted: a craft that needs a forge or anvil is ready (mats in bags)
+    RESTOCK_TOOLS = 0x08,       // Self-Made: a profession tool is missing
+    RESTOCK_STATION = 0x10,     // Self-Made: a craft that needs a forge or anvil is ready (mats in bags)
     RESTOCK_TRAINING = 0x20,    // a profession rank or class spell is waiting at a trainer and affordable
     RESTOCK_REAGENTS = 0x40     // a reagent of a known class spell, sold by the hub vendor, is below reagentMin
 };
@@ -190,6 +190,13 @@ bool LeavesTrainingToMultibox(Player* bot);
 void SetGroupFlights(bool enabled);
 bool LeavesFlightsToTofuBots(Player* bot);
 
+// Summon limit: mod-tofubots-adjustments sets the check (a Wayfarer bot only comes from a few yards away, an Exiled one
+// not onto GM Island) and reports a refusal itself. Asked by the stock summon action and by the summon that follows a
+// group invite; a meeting stone is not limited. True without a check.
+using SummonCheck = bool (*)(Player* summoner, Player* bot);
+void SetSummonCheck(SummonCheck check);
+bool MaySummon(Player* summoner, Player* bot);
+
 // The bots the module's multibox steps act on for this player: every playerbot in his party or raid, in world, whose
 // master he is and that passes IsMultiboxAlt. The quest tally of mod-tofubots-adjustments counts the same set.
 std::vector<Player*> MultiboxAltsOf(Player* main);
@@ -281,13 +288,13 @@ bool UpdateRestock(PlayerbotAI* botAI);
 // Forget per-character trip state (on logout or when the character is disabled).
 void ClearBotState(ObjectGuid::LowType guid);
 
-// ---- Self Crafted (TofuSelfCrafted.cpp) ----
+// ---- Self-Made (TofuSelfCrafted.cpp) ----
 
-// Written by the module while the character's Self Crafted challenge is active: the primary profession skill ids it
-// learns into free slots, in order. An empty list turns Self Crafted handling off for the character.
+// Written by the module while the character's Self-Made challenge is active: the primary profession skill ids it
+// learns into free slots, in order. An empty list turns Self-Made handling off for the character.
 void SetSelfCrafted(ObjectGuid::LowType guid, std::vector<uint32> const& professionSkills);
 std::vector<uint32> GetSelfCraftedProfessions(ObjectGuid::LowType guid);
-// True when IsActive(bot) and the character has a Self Crafted profession list.
+// True when IsActive(bot) and the character has a Self-Made profession list.
 bool IsSelfCrafted(Player* bot);
 void ClearSelfCraftedState(ObjectGuid::LowType guid);
 
@@ -300,7 +307,7 @@ uint32 BuyVendorRecipes(Player* bot, Creature* vendorNpc);
 // Buys missing profession tools and the vendor-sold reagents the current craft goal needs from this NPC's list.
 uint32 BuyCraftSupplies(Player* bot, Creature* vendorNpc);
 
-// One crafting step for a Self Crafted alt: refresh the craft goal, then disenchant, prospect, or craft one item that
+// One crafting step for a Self-Made alt: refresh the craft goal, then disenchant, prospect, or craft one item that
 // the goal needs. With `atStation`, crafts that need a nearby forge or anvil are allowed when one is in reach.
 // Returns true when it cast something this tick.
 bool UpdateCrafting(PlayerbotAI* botAI, bool atStation);
@@ -336,7 +343,7 @@ float GrindPreferenceFactor(Player* bot, Unit* unit, uint32 needs);
 // or -1 for no preference.
 int32 PreferredRpgStatus(PlayerbotAI* botAI);
 
-// Item usage for Self Crafted: equipment the character can never wear because it did not craft it. Enchanters
+// Item usage for Self-Made: equipment the character can never wear because it did not craft it. Enchanters
 // disenchant it (DISENCHANT); everyone else sells it.
 bool IsUnwearableForSelfCrafted(Player* bot, ItemTemplate const* proto);
 bool CanDisenchantForSelfCrafted(Player* bot, ItemTemplate const* proto);

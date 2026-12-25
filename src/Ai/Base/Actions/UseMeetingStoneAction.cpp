@@ -14,6 +14,7 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "TofuAutonomousAlt.h"
 
 bool UseMeetingStoneAction::Execute(Event event)
 {
@@ -61,6 +62,9 @@ bool SummonAction::Execute(Event /*event*/)
 {
     Player* master = GetMaster();
     if (!master)
+        return false;
+
+    if (!TofuAutonomousAlt::MaySummon(master, bot))
         return false;
 
     if (bot->GetPet())
