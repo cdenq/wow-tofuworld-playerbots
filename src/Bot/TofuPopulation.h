@@ -60,7 +60,7 @@ std::vector<uint32> Pick(std::unordered_set<uint32> const& botSet, uint32 count,
 // The bot left the set.
 void OnSessionEnd(uint32 guid);
 
-// The bot logs out as soon as it may; another one takes its place.
+// The bot and its twin log out as soon as they may; others take their places.
 void EndSession(uint32 guid);
 
 // True until the bot's first update after a login.

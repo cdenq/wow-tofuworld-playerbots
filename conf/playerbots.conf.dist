@@ -137,6 +137,7 @@ Playerbots.RandomBotCountMode = 0
 #   AssassinPct        - percent of the gankers that are assassins
 #   RoleplayerPct      - percent of the levelers that are roleplayers
 #   ElitePct           - percent of the level 80 bots that are elites
+#   PerFaction         - places per faction, the same for Alliance and Horde. Every bot then has a twin in the other faction with the same role, bracket, and series of gear tiers, that logs in with it for the same time; elite twins also share their class. The shares count these places, and characters beyond them never log in, so set MaxRandomBots about 50 above twice this number: new characters get a random faction. When a faction has fewer characters, both get as many places as it has. The level 80 bots start over once when this is first set. 0 = every character gets a place and there are no twins
 #   OnlinePct          - percent of all bots online at a time
 #   SessionMinMinutes, SessionMaxMinutes - how long a bot stays online, counted only while it is online
 #   TopStayMinutes     - how long a bot of the last bracket plays at level 80 before it starts over
@@ -148,6 +149,7 @@ Playerbots.TofuPopulation.GankerPct = 25
 Playerbots.TofuPopulation.AssassinPct = 25
 Playerbots.TofuPopulation.RoleplayerPct = 10
 Playerbots.TofuPopulation.ElitePct = 20
+Playerbots.TofuPopulation.PerFaction = 0
 Playerbots.TofuPopulation.OnlinePct = 50
 Playerbots.TofuPopulation.SessionMinMinutes = 60
 Playerbots.TofuPopulation.SessionMaxMinutes = 240

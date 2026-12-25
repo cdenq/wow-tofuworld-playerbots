@@ -135,6 +135,96 @@ private:
             ++cells[first + cursor++ % brackets].quota;
     }
 };
+
+// Gives both factions the same number of elites of each class: an elite of a class its faction has too many of trades places with an adventurer of a class it has too few of.
+void MatchEliteClasses(std::vector<Candidate>& candidates)
+{
+    auto const find = [&candidates](uint8 team, Role role, uint8 playerClass) -> Candidate*
+    {
+        for (Candidate& bot : candidates)
+            if (bot.assigned && bot.team == team && bot.place.role == role && bot.playerClass == playerClass &&
+                (role == Role::ELITE || !bot.leadsOrdinaryGuild))
+                return &bot;
+        return nullptr;
+    };
+
+    std::map<uint8, int32> extra;  // elites of the class: team 0 minus team 1
+    for (Candidate const& bot : candidates)
+        if (bot.assigned && bot.place.role == Role::ELITE)
+            extra[bot.playerClass] += bot.team ? -1 : 1;
+
+    uint8 firstTeam = 0;  // takes turns, so both factions keep about as many of their elites
+    for (auto& [many, more] : extra)
+        for (auto& [few, less] : extra)
+            while (more > 0 && less < 0)
+            {
+                bool traded = false;
+                for (uint8 i = 0; i < 2 && !traded; ++i)
+                {
+                    uint8 const team = (firstTeam + i) % 2;
+                    Candidate* elite = find(team, Role::ELITE, team ? few : many);
+                    Candidate* adventurer = find(team, Role::ADVENTURER, team ? many : few);
+                    if (!elite || !adventurer)
+                        continue;
+                    std::swap(elite->place, adventurer->place);
+                    firstTeam = 1 - team;
+                    traded = true;
+                }
+                if (!traded)
+                    break;
+                --more;
+                ++less;
+            }
+}
+
+// Numbers the bots of every role and bracket. A bot that kept its place keeps its slot; an elite only while its twin has its class.
+void AssignSlots(std::vector<Candidate>& candidates, std::vector<Place> const& before)
+{
+    struct Members
+    {
+        std::vector<Candidate*> team[2];
+    };
+    std::map<std::pair<Role, uint8>, Members> cells;
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+    {
+        Candidate& bot = candidates[i];
+        if (!bot.assigned || !bot.hasPlace || !(bot.place == before[i]))
+            bot.slot = NO_SLOT;
+        if (bot.assigned)
+            cells[{bot.place.role, bot.place.low}].team[bot.team ? 1 : 0].push_back(&bot);
+    }
+
+    for (auto& [key, members] : cells)
+    {
+        std::size_t const size = std::max(members.team[0].size(), members.team[1].size());
+        std::vector<Candidate*> taken[2] = {std::vector<Candidate*>(size), std::vector<Candidate*>(size)};
+        for (uint8 team = 0; team < 2; ++team)
+        {
+            std::vector<Candidate*>& bots = members.team[team];
+            std::sort(bots.begin(), bots.end(), [](Candidate* a, Candidate* b) { return a->guid < b->guid; });
+            auto const sameClass = [&](Candidate const& bot, std::size_t slot)
+            { return team && taken[0][slot] && taken[0][slot]->playerClass == bot.playerClass; };
+            auto const give = [&](Candidate& bot, std::size_t slot)
+            {
+                bot.slot = static_cast<uint32>(slot);
+                taken[team][slot] = &bot;
+            };
+
+            for (Candidate* bot : bots)
+            {
+                uint32 const slot = bot->slot;
+                bot->slot = NO_SLOT;
+                if (slot < size && !taken[team][slot] && (!team || key.first != Role::ELITE || sameClass(*bot, slot)))
+                    give(*bot, slot);
+            }
+            for (bool match : {true, false})
+                for (Candidate* bot : bots)
+                    for (std::size_t slot = 0; slot < size && bot->slot == NO_SLOT; ++slot)
+                        if (!taken[team][slot] && (!match || sameClass(*bot, slot)))
+                            give(*bot, slot);
+        }
+    }
+}
 }  // namespace
 
 std::vector<uint8> BracketLows(uint32 bracketSize)
@@ -148,22 +238,33 @@ std::vector<uint8> BracketLows(uint32 bracketSize)
 
 void Assign(std::vector<Candidate>& candidates, Shares const& shares, std::mt19937& rng)
 {
+    bool const twins = shares.perFaction > 0;
+    std::vector<Place> before;
+    std::size_t sizes[2] = {0, 0};
+    for (Candidate const& bot : candidates)
+    {
+        before.push_back(bot.place);
+        ++sizes[bot.team ? 1 : 0];
+    }
+    std::size_t const places = std::min<std::size_t>(shares.perFaction, std::min(sizes[0], sizes[1]));
+
     std::size_t cursor = 0;
     for (uint8 team = 0; team < 2; ++team)
     {
+        if (twins)
+            cursor = 0;  // the bots left over go to the same brackets in both teams
         std::vector<Candidate*> open;
         for (Candidate& bot : candidates)
             if (bot.team == team)
                 open.push_back(&bot);
 
-        TeamPlan plan(shares, static_cast<uint32>(open.size()), cursor);
+        TeamPlan plan(shares, static_cast<uint32>(twins ? places : open.size()), cursor);
 
         // Runs `put` on every bot still without a place that passes `wanted`.
         auto const pass = [&open](auto&& wanted, auto&& put)
         {
             std::erase_if(open, [&](Candidate* bot) { return wanted(*bot) && put(*bot); });
         };
-        auto const all = [](Candidate const&) { return true; };
 
         std::sort(open.begin(), open.end(), [](Candidate* a, Candidate* b) { return a->guid < b->guid; });
         pass([](Candidate const& bot) { return bot.hasPlace; }, [&](Candidate& bot) { return plan.Keep(bot); });
@@ -187,19 +288,28 @@ void Assign(std::vector<Candidate>& candidates, Shares const& shares, std::mt199
         for (Candidate* bot : open)
             bot->hasRoleHint = false;
 
-        for (bool home : {true, false})
-            pass([](Candidate const& bot) { return bot.leadsOrdinaryGuild; },
-                 [&](Candidate& bot) { return plan.Put(bot, home, nullptr); });
-        for (bool home : {true, false})
-            pass([](Candidate const& bot) { return bot.deathKnight; },
-                 [&](Candidate& bot) { return plan.Put(bot, home, nullptr); });
+        // With twins, a bot that never had a place only fills what the others leave open.
+        for (bool newcomers : {false, true})
+        {
+            auto const turn = [&](Candidate const& bot) { return !twins || bot.hasPlace != newcomers; };
+            for (bool home : {true, false})
+                pass([&](Candidate const& bot) { return turn(bot) && bot.leadsOrdinaryGuild; },
+                     [&](Candidate& bot) { return plan.Put(bot, home, nullptr); });
+            for (bool home : {true, false})
+                pass([&](Candidate const& bot) { return turn(bot) && bot.deathKnight; },
+                     [&](Candidate& bot) { return plan.Put(bot, home, nullptr); });
 
-        pass(all, [&](Candidate& bot) { return plan.Put(bot, true, nullptr); });
+            pass(turn, [&](Candidate& bot) { return plan.Put(bot, true, nullptr); });
 
-        // The rest changes bracket: the highest levels take the highest places.
-        std::stable_sort(open.begin(), open.end(), [](Candidate* a, Candidate* b) { return a->level > b->level; });
-        pass(all, [&](Candidate& bot) { return plan.PutHighest(bot); });
+            // The rest changes bracket: the highest levels take the highest places.
+            std::stable_sort(open.begin(), open.end(), [](Candidate* a, Candidate* b) { return a->level > b->level; });
+            pass(turn, [&](Candidate& bot) { return plan.PutHighest(bot); });
+        }
     }
+
+    if (twins)
+        MatchEliteClasses(candidates);
+    AssignSlots(candidates, before);
 }
 
 uint32 RestartLevel(uint32 level, Place const& place, bool deathKnight, LevelCounts const& counts, uint32 topPlayed,
@@ -242,29 +352,52 @@ uint32 RestartLevel(uint32 level, Place const& place, bool deathKnight, LevelCou
     return counts[lower] + 1 < counts[level] ? lower : 0;
 }
 
-std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, std::mt19937& rng)
+std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, bool twins,
+                             std::mt19937& rng)
 {
+    // What logs in at once: one bot, or two twins.
+    struct Unit
+    {
+        std::vector<uint32> guids;
+        bool inSet = false;
+        uint32 lastOnline = 0;
+    };
     struct Group
     {
         int64 members = 0;
         int64 inSet = 0;
-        std::vector<RosterEntry const*> waiting;  // the next one last
+        std::vector<Unit const*> waiting;  // the next one last
     };
 
     std::shuffle(roster.begin(), roster.end(), rng);
-    std::map<std::tuple<Role, uint8, uint8>, Group> groups;
+    using GroupKey = std::tuple<Role, uint8, uint8>;
+    std::map<std::pair<GroupKey, uint32>, Unit> units;
     for (RosterEntry const& entry : roster)
     {
-        Group& group = groups[{entry.place.role, entry.place.low, entry.team}];
+        bool const paired = twins && entry.slot != NO_SLOT;
+        GroupKey const key{entry.place.role, entry.place.low, twins ? uint8(0) : entry.team};
+        Unit& unit = units[{key, paired ? entry.slot : NO_SLOT + 1 + entry.guid}];
+        unit.guids.push_back(entry.guid);
+        unit.inSet = unit.inSet || entry.inSet;
+        unit.lastOnline = std::max(unit.lastOnline, entry.lastOnline);
+    }
+
+    std::map<GroupKey, Group> groups;
+    for (auto const& [key, unit] : units)
+    {
+        Group& group = groups[key.first];
         ++group.members;
-        if (entry.inSet)
+        if (unit.inSet)
             ++group.inSet;
         else
-            group.waiting.push_back(&entry);
+            group.waiting.push_back(&unit);
     }
     for (auto& [key, group] : groups)
+    {
+        std::shuffle(group.waiting.begin(), group.waiting.end(), rng);
         std::stable_sort(group.waiting.begin(), group.waiting.end(),
-                         [](RosterEntry const* a, RosterEntry const* b) { return a->lastOnline > b->lastOnline; });
+                         [](Unit const* a, Unit const* b) { return a->lastOnline > b->lastOnline; });
+    }
 
     std::vector<uint32> picks;
     while (picks.size() < count)
@@ -283,13 +416,27 @@ std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, 
                 bestShort = missing;
             }
         }
-        if (!best)
+        if (!best || picks.size() + best->waiting.back()->guids.size() > count)
             break;
 
-        picks.push_back(best->waiting.back()->guid);
+        Unit const* unit = best->waiting.back();
+        picks.insert(picks.end(), unit->guids.begin(), unit->guids.end());
         best->waiting.pop_back();
         ++best->inSet;
     }
     return picks;
+}
+
+uint32 TwinHash(Place const& place, uint32 slot, uint32 run)
+{
+    uint32 hash = 2166136261u;
+    for (uint32 part : {static_cast<uint32>(place.role), static_cast<uint32>(place.low), slot, run})
+    {
+        hash = (hash ^ part) * 16777619u;
+        hash ^= hash >> 13;
+        hash *= 0x85ebca6bu;
+        hash ^= hash >> 16;
+    }
+    return hash;
 }
 }  // namespace TofuPopulation

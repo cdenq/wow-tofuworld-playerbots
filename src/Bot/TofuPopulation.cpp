@@ -28,6 +28,7 @@
 #include <mutex>
 #include <set>
 #include <shared_mutex>
+#include <tuple>
 #include <unordered_map>
 
 namespace TofuPopulation
@@ -58,6 +59,8 @@ struct Bot
     uint8 team = 0;
     bool deathKnight = false;
     uint32 gearTier = 0;
+    uint32 slot = NO_SLOT;  // the bot of the other faction with the same place and slot is its twin
+    uint32 run = 0;         // how often it started over in this place; 0: not yet
     uint32 runStart = 0;
     uint32 topPlayed = 0;  // seconds
 
@@ -75,6 +78,7 @@ Settings g_Settings;  // written once, before any bot exists
 // place, gear tier, and the guild IDs under the lock.
 std::shared_mutex g_Mutex;
 std::unordered_map<uint32, Bot> g_Bots;
+std::vector<uint32> g_LeftOver;  // characters without a place; world thread only
 uint32 g_RoleplayerGuildId = 0;
 uint32 g_EliteGuildId = 0;
 
@@ -92,8 +96,13 @@ std::mt19937& Rng()
     return rng;
 }
 
-uint32 RollGearTier()
+bool HasTwins() { return g_Settings.shares.perFaction > 0; }
+
+uint32 RollGearTier(Bot const& bot)
 {
+    if (HasTwins())
+        return TofuGearTiers::TierFromGuid(TwinHash(bot.place, bot.slot, bot.run));
+
     std::vector<uint32> const weights = TofuGearTiers::Weights();
     uint32 sum = 0;
     for (uint32 weight : weights)
@@ -115,15 +124,21 @@ std::string RowSql(uint32 guid, Bot const& bot)
 {
     return Acore::StringFormat(
         "REPLACE INTO playerbots_tofu_population "
-        "(guid, role, bracket_low, bracket_high, gear_tier, run_start, top_played) VALUES ({}, {}, {}, {}, {}, {}, {})",
-        guid, uint32(bot.place.role), uint32(bot.place.low), uint32(bot.place.high), bot.gearTier, bot.runStart,
-        bot.topPlayed);
+        "(guid, role, bracket_low, bracket_high, gear_tier, slot, run, run_start, top_played) "
+        "VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {})",
+        guid, uint32(bot.place.role), uint32(bot.place.low), uint32(bot.place.high), bot.gearTier, bot.slot, bot.run,
+        bot.runStart, bot.topPlayed);
 }
 
 void Save(uint32 guid, Bot& bot)
 {
     PlayerbotsDatabase.Execute(RowSql(guid, bot));
     bot.topSaved = bot.topPlayed;
+}
+
+bool AreTwins(Bot const& a, Bot const& b)
+{
+    return HasTwins() && a.slot != NO_SLOT && a.team != b.team && a.slot == b.slot && a.place == b.place;
 }
 
 bool IsTopLeveler(Bot const& bot) { return bot.place.high == TOP_LEVEL && bot.place.low < TOP_LEVEL; }
@@ -244,6 +259,15 @@ void UpdateGuilds()
         }
     }
 
+    for (uint32 guid : g_LeftOver)
+    {
+        uint32 const current = sCharacterCache->GetCharacterGuildIdByGuid(PlayerGuid(guid));
+        if (!current || !IsRoleGuild(current))
+            continue;
+        LeaveGuild(guid, current);
+        ++left;
+    }
+
     if (joined || left)
         LOG_INFO("server.loading", "TofuPopulation: {} bot(s) joined their role guild, {} left another guild.", joined,
                  left);
@@ -252,17 +276,21 @@ void UpdateGuilds()
 void LogStatus(std::unordered_set<uint32> const& botSet)
 {
     std::map<uint32, uint32> online;
+    std::array<uint32, 2> teams{};
     for (uint32 guid : botSet)
         if (auto it = g_Bots.find(guid); it != g_Bots.end())
+        {
             ++online[it->second.place.low];
+            ++teams[it->second.team ? 1 : 0];
+        }
 
     std::string brackets;
     for (auto const& [low, count] : online)
         brackets += Acore::StringFormat("{}{}+: {}", brackets.empty() ? "" : ", ", low, count);
     LOG_INFO("server.loading",
-             "TofuPopulation: {} of {} bots online (target {}); by bracket {}; {} logged out and {} restarted since the "
-             "last line.",
-             botSet.size(), g_Bots.size(), OnlineTarget(), brackets, g_Logouts, g_Restarts);
+             "TofuPopulation: {} of {} bots online (target {}), {} Alliance and {} Horde; by bracket {}; {} logged out and "
+             "{} restarted since the last line.",
+             botSet.size(), g_Bots.size(), OnlineTarget(), teams[0], teams[1], brackets, g_Logouts, g_Restarts);
     g_Logouts = 0;
     g_Restarts = 0;
 }
@@ -288,6 +316,7 @@ void Load()
     settings.shares.assassinPct = percent("AssassinPct", 25);
     settings.shares.roleplayerPct = percent("RoleplayerPct", 10);
     settings.shares.elitePct = percent("ElitePct", 20);
+    settings.shares.perFaction = number("PerFaction", 0);
     settings.onlinePct = percent("OnlinePct", 50);
     settings.sessionMin = std::clamp<uint32>(number("SessionMinMinutes", 60), 1, 10080) * MINUTE;
     settings.sessionMax =
@@ -395,7 +424,7 @@ void Prepare(std::vector<uint32> const& accounts)
 
     std::unordered_map<uint32, Bot> stored;
     if (QueryResult result = PlayerbotsDatabase.Query(
-            "SELECT guid, role, bracket_low, bracket_high, gear_tier, run_start, top_played "
+            "SELECT guid, role, bracket_low, bracket_high, gear_tier, run_start, top_played, slot, run "
             "FROM playerbots_tofu_population"))
     {
         do
@@ -409,6 +438,8 @@ void Prepare(std::vector<uint32> const& accounts)
             bot.runStart = fields[5].Get<uint32>();
             bot.topPlayed = fields[6].Get<uint32>();
             bot.topSaved = bot.topPlayed;
+            bot.slot = fields[7].Get<uint16>();
+            bot.run = fields[8].Get<uint32>();
             stored[fields[0].Get<uint32>()] = bot;
         } while (result->NextRow());
     }
@@ -431,7 +462,8 @@ void Prepare(std::vector<uint32> const& accounts)
             Candidate candidate;
             candidate.guid = fields[0].Get<uint32>();
             candidate.team = Player::TeamIdForRace(fields[1].Get<uint8>()) == TEAM_ALLIANCE ? 0 : 1;
-            candidate.deathKnight = fields[2].Get<uint8>() == CLASS_DEATH_KNIGHT;
+            candidate.playerClass = fields[2].Get<uint8>();
+            candidate.deathKnight = candidate.playerClass == CLASS_DEATH_KNIGHT;
             candidate.level = fields[3].Get<uint8>();
             if (candidate.deathKnight && sPlayerbotAIConfig.DisableDeathKnightLogin)
                 continue;
@@ -442,6 +474,7 @@ void Prepare(std::vector<uint32> const& accounts)
                 bot = it->second;
                 candidate.hasPlace = true;
                 candidate.place = bot.place;
+                candidate.slot = bot.slot;
             }
             bot.team = candidate.team;
             bot.deathKnight = candidate.deathKnight;
@@ -484,15 +517,29 @@ void Prepare(std::vector<uint32> const& accounts)
     std::map<std::pair<uint32, uint32>, uint32> brackets;
     uint32 changed = 0;
     uint32 outside = 0;
+    std::map<std::tuple<Role, uint8, uint32>, uint32> twins;
     PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
     for (Candidate const& candidate : candidates)
     {
         if (!candidate.assigned)
+        {
+            g_LeftOver.push_back(candidate.guid);
             continue;
+        }
 
         Bot& bot = bots[candidate.guid];
+        ++twins[{candidate.place.role, candidate.place.low, candidate.slot}];
         bool const isNew = !stored.contains(candidate.guid);
-        if (isNew || !(bot.place == candidate.place) || !bot.gearTier)
+        bool const moved = isNew || !(bot.place == candidate.place);
+        bool const newSlot = moved || bot.slot != candidate.slot;
+        if (newSlot)
+        {
+            bot.slot = candidate.slot;
+            bot.run = 0;
+        }
+        if (!moved && newSlot && bot.gearTier)
+            trans->Append(RowSql(candidate.guid, bot));
+        if (moved || !bot.gearTier)
         {
             // The tier its gear was made for, so a bot that stays at its level keeps matching gear.
             if (!bot.gearTier)
@@ -536,9 +583,21 @@ void Prepare(std::vector<uint32> const& accounts)
              "TofuPopulation: brackets {}; {} place(s) new or changed; {} bot(s) outside their bracket restart at their "
              "next login.",
              bracketText, changed, outside);
+    if (HasTwins())
+    {
+        auto const alone = std::count_if(twins.begin(), twins.end(), [](auto const& twin) { return twin.second < 2; });
+        LOG_INFO("server.loading",
+                 "TofuPopulation: {} pair(s) of Alliance and Horde twins, {} bot(s) without a twin, {} character(s) left "
+                 "over.",
+                 twins.size() - alone, alone, g_LeftOver.size());
+    }
 }
 
-uint32 OnlineTarget() { return static_cast<uint32>((g_Bots.size() * g_Settings.onlinePct + 50) / 100); }
+uint32 OnlineTarget()
+{
+    uint32 const target = static_cast<uint32>((g_Bots.size() * g_Settings.onlinePct + 50) / 100);
+    return HasTwins() ? target - target % 2 : target;
+}
 
 std::vector<uint32> Update(std::unordered_set<uint32> const& botSet)
 {
@@ -607,23 +666,33 @@ std::vector<uint32> Pick(std::unordered_set<uint32> const& botSet, uint32 count,
     std::vector<RosterEntry> roster;
     roster.reserve(g_Bots.size());
     for (auto const& [guid, bot] : g_Bots)
-        roster.push_back({guid, bot.team, bot.place, botSet.contains(guid), bot.lastOnline});
+        roster.push_back({guid, bot.team, bot.place, bot.slot, botSet.contains(guid), bot.lastOnline});
 
-    std::vector<uint32> const picks = PickNext(std::move(roster), g_Settings.onlinePct, count, Rng());
+    std::vector<uint32> const picks = PickNext(std::move(roster), g_Settings.onlinePct, count, HasTwins(), Rng());
+    Bot const* previous = nullptr;
     for (uint32 guid : picks)
     {
         Bot& bot = g_Bots[guid];
         // Spread over the whole range while the set fills, so the first sessions do not end together.
-        bot.sessionLeft = urand(filled ? g_Settings.sessionMin : MINUTE, g_Settings.sessionMax);
+        bot.sessionLeft = previous && AreTwins(*previous, bot)
+                              ? previous->sessionLeft
+                              : urand(filled ? g_Settings.sessionMin : MINUTE, g_Settings.sessionMax);
         bot.checkRestart = true;
+        previous = &bot;
     }
     return picks;
 }
 
 void EndSession(uint32 guid)
 {
-    if (auto it = g_Bots.find(guid); it != g_Bots.end())
-        it->second.sessionLeft = 0;
+    auto it = g_Bots.find(guid);
+    if (it == g_Bots.end())
+        return;
+
+    it->second.sessionLeft = 0;
+    for (auto& [otherGuid, other] : g_Bots)
+        if (AreTwins(it->second, other))
+            other.sessionLeft = 0;
 }
 
 bool ChecksRestart(uint32 guid)
@@ -666,15 +735,19 @@ uint32 TakeRestart(Player* player)
 
     LevelCounts counts{};
     for (auto const& [otherGuid, other] : g_Bots)
-        if (other.place.low == bot.place.low && other.place.high == bot.place.high)
+        if (other.place.low == bot.place.low && other.place.high == bot.place.high &&
+            (!HasTwins() || other.team == bot.team))
             ++counts[std::min<uint32>(other.level, TOP_LEVEL)];
 
-    uint32 const level =
-        RestartLevel(bot.level, bot.place, bot.deathKnight, counts, bot.topPlayed, g_Settings.topStay);
+    uint32 level = RestartLevel(bot.level, bot.place, bot.deathKnight, counts, bot.topPlayed, g_Settings.topStay);
+    // The level 80 share never leaves its level, so it starts over once to get its twin's gear tier.
+    if (!level && HasTwins() && !bot.run && bot.place.low == bot.place.high)
+        level = bot.place.high;
     if (!level)
         return 0;
 
-    uint32 const tier = RollGearTier();
+    ++bot.run;
+    uint32 const tier = RollGearTier(bot);
     {
         std::unique_lock lock(g_Mutex);
         bot.gearTier = tier;

@@ -41,7 +41,11 @@ struct Shares
     uint32 assassinPct = 25;    // of the gankers
     uint32 roleplayerPct = 10;  // of the levelers
     uint32 elitePct = 20;       // of the level 80 share
+    uint32 perFaction = 0;      // places per faction, every one with a twin in the other faction; 0: all bots, no twins
 };
+
+// The slots of a role and bracket count from 0 in each faction. Twins: same role, bracket, and slot.
+constexpr uint32 NO_SLOT = 65535;
 
 struct Place
 {
@@ -57,12 +61,14 @@ struct Candidate
     uint32 guid = 0;
     uint8 team = 0;  // 0 or 1
     uint8 level = 1;
+    uint8 playerClass = 0;
     bool deathKnight = false;
     bool leadsOrdinaryGuild = false;  // never gets a role with its own guild
     bool hasPlace = false;            // `place` is the stored one
     bool hasRoleHint = false;         // no stored place, but in a role guild (`roleHint`)
     Role roleHint = Role::NORMAL;
     Place place;
+    uint32 slot = NO_SLOT;  // in: the stored one; out: the new one
     bool assigned = false;  // out: `place` is the new one
 };
 
@@ -71,6 +77,7 @@ std::vector<uint8> BracketLows(uint32 bracketSize);
 
 // Gives every candidate a place, per team: the shares, each role spread evenly over the brackets. Stored places that
 // still fit are kept, then role guild members keep their role, then as many bots as possible stay at their level.
+// With `perFaction` both teams get the same places (as many as the smaller team can fill), bots that had a place go before those that had none, elite twins have the same class, and the bots left over stay without a place.
 void Assign(std::vector<Candidate>& candidates, Shares const& shares, std::mt19937& rng);
 
 using LevelCounts = std::array<uint32, TOP_LEVEL + 1>;
@@ -85,13 +92,18 @@ struct RosterEntry
     uint32 guid = 0;
     uint8 team = 0;
     Place place;
+    uint32 slot = NO_SLOT;
     bool inSet = false;
     uint32 lastOnline = 0;
 };
 
 // Up to `count` bots outside the set to log in: always from the role, bracket, and team furthest below its online
-// share, the one offline longest first.
-std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, std::mt19937& rng);
+// share, the one offline longest first. With `twins` both twins are picked together, next to each other, and only while both are outside the set.
+std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, bool twins,
+                             std::mt19937& rng);
+
+// The same number for both twins in the same run of their bracket: their gear tier comes from it.
+uint32 TwinHash(Place const& place, uint32 slot, uint32 run);
 }  // namespace TofuPopulation
 
 #endif
