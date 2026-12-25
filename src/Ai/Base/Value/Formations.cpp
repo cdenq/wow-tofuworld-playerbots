@@ -9,11 +9,13 @@
 #include "Map.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "TofuOffRoles.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <sstream>
+#include <utility>
 
 WorldLocation Formation::NullLocation = WorldLocation();
 
@@ -211,22 +213,44 @@ std::vector<Player*> Formation::GetFollowers()
     return followers;
 }
 
+// Tofu: a player's place among the roles, front to back.
+enum TofuRolePlace : uint32
+{
+    TOFU_PLACE_TANK,
+    TOFU_PLACE_OFF_TANK,
+    TOFU_PLACE_MELEE,
+    TOFU_PLACE_RANGED,
+    TOFU_PLACE_OFF_HEALER,
+    TOFU_PLACE_HEALER
+};
+
 static uint32 TofuRoleOrder(Player* player)
 {
     if (PlayerbotAI::IsTank(player))
-        return 0;
+        return TOFU_PLACE_TANK;
     if (PlayerbotAI::IsHeal(player))
-        return 3;
+        return TOFU_PLACE_HEALER;
+
+    TofuOffRoles::OffRole const offRole = TofuOffRoles::Of(player);
     if (PlayerbotAI::IsRanged(player))
-        return 2;
-    return 1;
+        return offRole == TofuOffRoles::OffRole::Healer ? TOFU_PLACE_OFF_HEALER : TOFU_PLACE_RANGED;
+
+    return offRole == TofuOffRoles::OffRole::Tank ? TOFU_PLACE_OFF_TANK : TOFU_PLACE_MELEE;
 }
 
 std::vector<Player*> Formation::GetFollowersByRole()
 {
-    std::vector<Player*> followers = GetFollowers();
-    std::stable_sort(followers.begin(), followers.end(),
-                     [](Player* a, Player* b) { return TofuRoleOrder(a) < TofuRoleOrder(b); });
+    std::vector<std::pair<uint32, Player*>> placed;
+    for (Player* follower : GetFollowers())
+        placed.emplace_back(TofuRoleOrder(follower), follower);
+
+    std::stable_sort(placed.begin(), placed.end(), [](auto const& a, auto const& b) { return a.first < b.first; });
+
+    std::vector<Player*> followers;
+    followers.reserve(placed.size());
+    for (auto const& [place, follower] : placed)
+        followers.push_back(follower);
+
     return followers;
 }
 
@@ -430,7 +454,7 @@ private:
     std::array<std::vector<Player*>, 3> GetRanks()
     {
         std::array<std::vector<Player*>, 3> ranks;
-        for (Player* member : GetFollowers())
+        for (Player* member : GetFollowersByRole())
             ranks[RankOf(member)].push_back(member);
 
         return ranks;
@@ -462,7 +486,14 @@ private:
         return TofuRowGap(GetRowSpacing(), static_cast<float>(std::max(masterRow, behind)), TofuReach(GetMaster(), bot, TofuIsWide()));
     }
 
-    static uint32 RankOf(Player* player) { return std::min<uint32>(TofuRoleOrder(player), 2); }
+    static uint32 RankOf(Player* player)
+    {
+        uint32 const place = TofuRoleOrder(player);
+        if (place == TOFU_PLACE_TANK)
+            return 0;
+
+        return place <= TOFU_PLACE_MELEE ? 1 : 2;
+    }
 };
 
 class NearFormation : public MoveAheadFormation
@@ -541,62 +572,81 @@ private:
     float GetRange() { return std::min(2.0f * GetSpacing() * GetWideScale(), TofuReach(GetMaster(), bot, TofuIsWide())); }
 };
 
+// Tofu: Phalanx (Chris, 2026-12-25): one tight block as close to square as the number of people allows, rows by role from
+// the front, with the master in the middle of the first row that has his role and the bots placed around him.
 class LineFormation : public MoveAheadFormation
 {
 public:
     LineFormation(PlayerbotAI* botAI) : MoveAheadFormation(botAI, "line") {}
 
-    // Tofu: a row through the master across his facing with the middle left free for him (two bots each side), more rows of five behind him; before, a bot's slot was the master's own spot when the group had an even number of members, and extra rows went in front of him.
     WorldLocation GetLocationInternal() override
     {
-        Group* group = bot->GetGroup();
-        if (!group)
-            return Formation::NullLocation;
-
         Player* master = GetMaster();
         if (!master)
             return Formation::NullLocation;
 
-        std::vector<Player*> const players = GetPlayers(group, master);
-        return TofuRowLocation(players, true, PER_ROW, master->GetPositionX(), master->GetPositionY(),
-                               master->GetPositionZ(), master->GetOrientation(), GetGap(players.size()), 0.0f, 1.0f);
+        std::vector<Player*> const people = GetBlock(master);
+        auto const botPlace = std::find(people.begin(), people.end(), bot);
+        auto const masterPlace = std::find(people.begin(), people.end(), master);
+        if (botPlace == people.end() || masterPlace == people.end())
+            return Formation::NullLocation;
+
+        auto const [botSide, botRow] = SlotOf(std::distance(people.begin(), botPlace), people.size());
+        auto const [masterSide, masterRow] = SlotOf(std::distance(people.begin(), masterPlace), people.size());
+        float const gap = GetGap(people.size());
+        return TofuOffsetLocation((botSide - masterSide) * gap, (botRow - masterRow) * gap);
     }
 
-    // Tofu
     float GetMaxDistance() override
     {
-        Group* group = bot->GetGroup();
         Player* master = GetMaster();
-        if (!group || !master)
+        if (!master)
             return GetSlotMaxDistance();
 
-        return TofuGapTolerance(master, bot, GetGap(GetPlayers(group, master).size()), GetSpacing());
+        return TofuGapTolerance(master, bot, GetGap(GetFollowers().size() + 1), GetSpacing());
     }
 
 private:
-    static constexpr uint32 PER_ROW = 5;
+    // Half as far apart as the other rows.
+    static constexpr float TIGHTNESS = 0.5f;
 
-    static std::vector<Player*> GetPlayers(Group* group, Player* master)
+    // A raid of 40 stands seven wide and six deep.
+    static size_t GetColumns(size_t people)
     {
-        std::vector<Player*> players;
-        players.reserve(group->GetMembersCount());
-
-        for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
-        {
-            Player* member = gref->GetSource();
-            if (!member || member == master)
-                continue;
-
-            players.push_back(member);
-        }
-
-        return players;
+        return std::max<size_t>(1, static_cast<size_t>(std::ceil(std::sqrt(static_cast<float>(people)))));
     }
 
-    // Tofu: the last row stays within reach; the master's own place counts in the first row.
-    float GetGap(size_t count)
+    // Everyone in the block, row after row.
+    std::vector<Player*> GetBlock(Player* master)
     {
-        return TofuRowGap(GetRowSpacing(), static_cast<float>(count / PER_ROW), TofuReach(GetMaster(), bot, TofuIsWide()));
+        std::vector<Player*> people = GetFollowersByRole();
+        uint32 const masterPlace = TofuRoleOrder(master);
+        size_t const ahead = std::count_if(people.begin(), people.end(), [masterPlace](Player* member)
+                                           { return TofuRoleOrder(member) < masterPlace; });
+        size_t const total = people.size() + 1;
+        size_t const columns = GetColumns(total);
+        size_t const rowStart = ahead / columns * columns;
+        size_t const middle = rowStart + std::min(columns, total - rowStart) / 2;
+        people.insert(people.begin() + std::max(ahead, middle), master);
+        return people;
+    }
+
+    // Side and row of a place, in gaps; a short last row is centred.
+    static std::pair<float, float> SlotOf(size_t index, size_t people)
+    {
+        size_t const columns = GetColumns(people);
+        size_t const row = index / columns;
+        size_t const inRow = std::min(columns, people - row * columns);
+        return {static_cast<float>(index % columns) - (static_cast<float>(inRow) - 1.0f) / 2.0f,
+                static_cast<float>(row)};
+    }
+
+    float GetGap(size_t people)
+    {
+        float const columns = static_cast<float>(GetColumns(people));
+        float const rows = std::ceil(static_cast<float>(people) / columns);
+        float const farthest = std::max(1.0f, std::hypot(columns - 1.0f, rows - 1.0f));
+        return std::min(GetSpacing() * TIGHTNESS * GetWideScale(), TofuReach(GetMaster(), bot, TofuIsWide()) / farthest);
     }
 };
 
@@ -661,7 +711,7 @@ private:
         return gap;
     }
 
-    static bool IsBack(Player* player) { return TofuRoleOrder(player) >= 2; }
+    static bool IsBack(Player* player) { return TofuRoleOrder(player) >= TOFU_PLACE_RANGED; }
 };
 
 // Tofu: single at the wide distance: every bot hangs far back: it stands still until the master is more than 25 yards away, then closes up to 20 yards on its own side of him, so he can look around, turn, and walk back toward it without moving it. In the air and in vehicles, which move with the core follow, its place is straight behind him.

@@ -50,7 +50,7 @@ protected:
     float GetFanAngle(uint32& slotCount);
     // Tofu: the master's followers in a fixed order: living group members on the bot's map other than the master, in group order; without a group, the master's bots.
     std::vector<Player*> GetFollowers();
-    // Tofu: the same followers ordered tanks, melee, ranged, healers.
+    // Tofu: the same followers ordered tanks, off-tanks, melee, ranged, off-healers, healers.
     std::vector<Player*> GetFollowersByRole();
 
 private:
