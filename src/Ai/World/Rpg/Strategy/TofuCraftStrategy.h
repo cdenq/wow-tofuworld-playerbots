@@ -4,8 +4,8 @@
  * or (at your option) any later version.
  */
 
-// Tofu Worldview: Self Crafted crafting and guild hub errands for autonomous alts (see Bot/TofuAutonomousAlt.h).
-// Strategy "tofu self crafted" (non-combat): mod-autonomous-altbots adds it while the alt's Self Crafted challenge is
+// Tofu Worldview: Self-Made crafting and guild hub errands for autonomous alts (see Bot/TofuAutonomousAlt.h).
+// Strategy "tofu self crafted" (non-combat): mod-autonomous-altbots adds it while the alt's Self-Made challenge is
 // active. Trigger "tofu craft" fires every few seconds out of combat; action "tofu craft" refreshes the craft goal and
 // crafts, disenchants, or prospects one step toward it (TofuAutonomousAlt::UpdateCrafting).
 // Strategy "tofu hub" (non-combat): added while the module has the alt on a restock trip to the guild hub. Trigger

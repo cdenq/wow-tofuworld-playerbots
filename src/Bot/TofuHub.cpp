@@ -4,7 +4,7 @@
  *
  * The module decides when a party or a solo alt goes home (GetRestockNeeds) and teleports it to the hub. There each
  * bot walks its own errand list: the vendor that buys and repairs (and sells ammo and class reagents), its class
- * trainer (where it pays for its class spells), the trainer of each profession it has, and, for Self Crafted alts, the
+ * trainer (where it pays for its class spells), the trainer of each profession it has, and, for Self-Made alts, the
  * forge and anvil. When every member is done or the time cap is reached, the module teleports it back, or on to a new
  * zone after a level trip.
  *
@@ -226,7 +226,7 @@ void PlanErrands(Player* bot, HubVisit& visit)
     if (classTrainer)
         visit.errands.push_back({ErrandKind::ClassTrainer, classTrainer->GetGUID()});
 
-    // One trainer per profession it knows or, for Self Crafted, still has to learn.
+    // One trainer per profession it knows or, for Self-Made, still has to learn.
     std::vector<uint32> skills;
     if (IsSelfCrafted(bot))
         skills = GetSelfCraftedProfessions(bot->GetGUID().GetCounter());

@@ -123,7 +123,7 @@ ItemUsage ItemUsageValue::Calculate()
     if (equip != ITEM_USAGE_NONE)
         return equip;
 
-    // Tofu: a Self Crafted autonomous alt can never wear gear it did not craft. Enchanters disenchant it; everyone
+    // Tofu: a Self-Made autonomous alt can never wear gear it did not craft. Enchanters disenchant it; everyone
     // else sells it.
     if (TofuAutonomousAlt::IsUnwearableForSelfCrafted(bot, proto))
     {
@@ -268,7 +268,7 @@ ItemUsage ItemUsageValue::QueryItemUsageForEquip(ItemTemplate const* itemProto, 
     if (!pItem)
         return ITEM_USAGE_NONE;
 
-    // Tofu: judge a Self Crafted alt's own crafts (and a recipe's result while it picks a craft goal) as crafted by it,
+    // Tofu: judge a Self-Made alt's own crafts (and a recipe's result while it picks a craft goal) as crafted by it,
     // so mod-challenge-modes' equip rule lets them through.
     if (TofuAutonomousAlt::AssumeCraftedByBot(bot, itemProto->ItemId))
         pItem->SetGuidValue(ITEM_FIELD_CREATOR, bot->GetGUID());

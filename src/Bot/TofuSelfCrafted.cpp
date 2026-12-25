@@ -1,7 +1,7 @@
 /*
- * Tofu Worldview: Self Crafted autonomous alts (mod-autonomous-altbots Tofu fork). See TofuAutonomousAlt.h.
+ * Tofu Worldview: Self-Made autonomous alts (mod-autonomous-altbots Tofu fork). See TofuAutonomousAlt.h.
  *
- * A Self Crafted character may only wear what it crafted itself (mod-challenge-modes). These alts learn a fixed list
+ * A Self-Made character may only wear what it crafted itself (mod-challenge-modes). These alts learn a fixed list
  * of professions, pick a craft goal (the best upgrade they can craft, else a recipe that still gives skill-ups), and
  * steer their play toward the materials the goal needs: mining for ore, skinnable beasts for leather, humanoids for
  * cloth, disenchanting for enchanting materials, prospecting for gems, and vendors for the rest.
@@ -188,7 +188,7 @@ void BuildIndex()
     }
 
     LOG_INFO("playerbots",
-             "TofuAutonomousAlt: Self Crafted index: {} profession(s) with trainer spells, {} vendor item(s)",
+             "TofuAutonomousAlt: Self-Made index: {} profession(s) with trainer spells, {} vendor item(s)",
              g_TrainerSpellsBySkill.size(), g_VendorSoldItems.size());
 }
 
@@ -514,7 +514,7 @@ void RefreshGoal(PlayerbotAI* botAI, Player* bot, CraftState& state)
     state.missingTool = !state.missingToolCategories.empty() || !state.missingToolItems.empty();
 
     std::ostringstream text;
-    text << "Self Crafted:";
+    text << "Self-Made:";
     for (uint32 skill : KnownProfessions(bot))
         if (SkillLineEntry const* skillLine = sSkillLineStore.LookupEntry(skill))
             text << " " << skillLine->name[0] << " " << bot->GetSkillValue(skill) << "/"
@@ -1138,7 +1138,7 @@ std::string DescribeSelfCrafted(Player* bot)
 
     std::lock_guard lock(g_CraftMutex);
     auto itr = g_Craft.find(bot->GetGUID().GetCounter());
-    return itr == g_Craft.end() || itr->second.text.empty() ? "Self Crafted: no craft goal yet" : itr->second.text;
+    return itr == g_Craft.end() || itr->second.text.empty() ? "Self-Made: no craft goal yet" : itr->second.text;
 }
 
 float GrindPreferenceFactor(Player* bot, Unit* unit)

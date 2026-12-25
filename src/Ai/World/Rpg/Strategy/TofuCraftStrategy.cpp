@@ -4,7 +4,7 @@
  * or (at your option) any later version.
  */
 
-// Tofu Worldview: Self Crafted crafting and guild hub errands. See TofuCraftStrategy.h.
+// Tofu Worldview: Self-Made crafting and guild hub errands. See TofuCraftStrategy.h.
 
 #include "TofuCraftStrategy.h"
 

@@ -264,7 +264,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (TofuModes::IsInCity(bot))
                 return RandomChangeStatus({RPG_WANDER_NPC, RPG_REST});
 
-            // Tofu: a Self Crafted alt heads for what its craft goal needs (mining for ore, grinding for leather or
+            // Tofu: a Self-Made alt heads for what its craft goal needs (mining for ore, grinding for leather or
             // cloth) most of the time, when that status is available.
             int32 const preferred = TofuAutonomousAlt::PreferredRpgStatus(botAI);
             if (preferred >= 0 && sPlayerbotAIConfig.RpgStatusProbWeight[static_cast<NewRpgStatus>(preferred)] &&
