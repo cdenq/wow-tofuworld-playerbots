@@ -12,6 +12,8 @@
 // Helper function for prefixes used by combat and non-combat strategy commands.
 static void HandleStrategyCommon(PlayerbotAI* botAI, std::string const& text, BotState state)
 {
+    // Tofu: one save after the whole command, not one per strategy in it.
+    bool save = false;
     std::vector<std::string> splitted = split(text, ',');
     for (std::vector<std::string>::iterator i = splitted.begin(); i != splitted.end(); i++)
     {
@@ -21,16 +23,19 @@ static void HandleStrategyCommon(PlayerbotAI* botAI, std::string const& text, Bo
             case '+':
             case '-':
             case '~':
-                PlayerbotRepository::instance().Save(botAI);
+                save = true;
                 break;
             case '!':
                 botAI->SelectiveResetStrategies(state);
-                PlayerbotRepository::instance().Save(botAI);
+                save = true;
                 break;
             case '?':
                 break;
         }
     }
+
+    if (save)
+        PlayerbotRepository::instance().Save(botAI);
 }
 
 bool ChangeCombatStrategyAction::Execute(Event event)

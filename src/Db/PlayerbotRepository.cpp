@@ -94,7 +94,9 @@ void PlayerbotRepository::Save(PlayerbotAI* botAI)
     SaveValue(trans, guid, "nc", FormatStrategies("nc", botAI->GetStrategies(BOT_STATE_NON_COMBAT)));
     SaveValue(trans, guid, "dead", FormatStrategies("dead", botAI->GetStrategies(BOT_STATE_DEAD)));
 
-    PlayerbotsDatabase.DirectCommitTransaction(trans);
+    // Tofu: queued on the database worker, so an order to a whole group of bots does not stop the server once per bot.
+    // Every save and Reset goes through the same queue, which keeps their order (PlayerbotsDatabase.WorkerThreads = 1).
+    PlayerbotsDatabase.CommitTransaction(trans);
 }
 
 std::string const PlayerbotRepository::FormatStrategies(std::string const /*type*/, std::vector<std::string> strategies)
@@ -113,7 +115,8 @@ void PlayerbotRepository::Reset(PlayerbotAI* botAI)
 
     PlayerbotsDatabasePreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_DB_STORE);
     stmt->SetData(0, guid);
-    PlayerbotsDatabase.DirectExecute(stmt);
+    // Tofu: queued like Save, so a save made before the reset cannot be written after it.
+    PlayerbotsDatabase.Execute(stmt);
 }
 
 void PlayerbotRepository::SaveValue(PlayerbotsDatabaseTransaction trans, uint32 guid, std::string const key,
