@@ -222,4 +222,26 @@ void FormUnits(std::vector<Member>& members, std::vector<std::pair<uint32, uint3
         }
     }
 }
+
+double Toll(std::vector<uint32> const& counts)
+{
+    if (counts.empty())
+        return 0.0;
+
+    double sum = 0.0;
+    uint32 highest = 0;
+    for (uint32 count : counts)
+    {
+        sum += count;
+        highest = std::max(highest, count);
+    }
+    return std::max(sum / counts.size(), highest / 2.0);
+}
+
+double TenacityLimit(uint32 tenacity) { return tenacity == 0 ? 4.0 : tenacity == 1 ? 3.0 : 2.0; }
+
+uint32 RollGearTier(bool isSolo, std::mt19937& rng)
+{
+    return (isSolo ? 7 : 6) + std::uniform_int_distribution<uint32>(0, 2)(rng);
+}
 }  // namespace TofuElites

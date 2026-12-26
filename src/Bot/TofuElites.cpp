@@ -19,6 +19,7 @@
 #include "PlayerbotsDatabase.h"
 #include "Random.h"
 #include "StringFormat.h"
+#include "TofuAutonomousAlt.h"
 #include "TofuPopulation.h"
 
 #include <algorithm>
@@ -48,6 +49,9 @@ struct Elite
     uint32 unit = 0;
     Job job = Job::ANY;
     bool specDone = true;
+    uint32 lead = 0;  // the first member of its unit
+    uint32 gearTier = 0;
+    bool gearDone = false;
     Traits traits;
 };
 
@@ -69,10 +73,10 @@ std::mt19937& Rng()
 std::string RowSql(uint32 guid, Elite const& elite)
 {
     return Acore::StringFormat(
-        "REPLACE INTO playerbots_tofu_elites (guid, unit, job, spec_done, aggressive, tenacity, appetite) "
-        "VALUES ({}, {}, {}, {}, {}, {}, {})",
+        "REPLACE INTO playerbots_tofu_elites (guid, unit, job, spec_done, aggressive, tenacity, appetite, gear_tier, "
+        "gear_done) VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {})",
         guid, elite.unit, uint32(elite.job), uint32(elite.specDone), uint32(elite.traits.aggressive),
-        uint32(elite.traits.tenacity), elite.traits.appetite);
+        uint32(elite.traits.tenacity), elite.traits.appetite, elite.gearTier, uint32(elite.gearDone));
 }
 
 // The healer never leads; the others by guid, so the leader stays the same.
@@ -188,7 +192,8 @@ void UpdateUnit(std::vector<uint32> const& members)
     Player* leader = ready.front();
     if (group->GetLeaderGUID() != leader->GetGUID())
         group->ChangeLeader(leader->GetGUID());
-    SetStrategies(GET_PLAYERBOT_AI(leader), {"grind", "new rpg"}, {"follow", "bg", "lfg"});
+    if (!TofuAutonomousAlt::IsHunting(leader))  // a hunt has its own (TofuEliteFights)
+        SetStrategies(GET_PLAYERBOT_AI(leader), {"grind", "new rpg"}, {"follow", "bg", "lfg"});
 
     for (Player* bot : ready)
     {
@@ -231,7 +236,8 @@ void Prepare(std::vector<Member> members, bool canLogInTogether)
     std::unordered_map<uint32, Elite> stored;
     std::map<uint32, uint32> sizes;
     if (QueryResult result = PlayerbotsDatabase.Query(
-            "SELECT guid, unit, job, spec_done, aggressive, tenacity, appetite FROM playerbots_tofu_elites"))
+            "SELECT guid, unit, job, spec_done, aggressive, tenacity, appetite, gear_tier, gear_done "
+            "FROM playerbots_tofu_elites"))
     {
         do
         {
@@ -244,6 +250,8 @@ void Prepare(std::vector<Member> members, bool canLogInTogether)
             elite.traits.tenacity = static_cast<TofuTemperament::Tenacity>(
                 std::min<uint32>(fields[5].Get<uint8>(), TofuTemperament::TENACITY_COUNT - 1));
             elite.traits.appetite = std::max<uint32>(1, fields[6].Get<uint8>());
+            elite.gearTier = fields[7].Get<uint8>();
+            elite.gearDone = fields[8].Get<uint8>() != 0;
             stored[fields[0].Get<uint32>()] = elite;
             ++sizes[elite.unit];
         } while (result->NextRow());
@@ -268,7 +276,14 @@ void Prepare(std::vector<Member> members, bool canLogInTogether)
     {
         Elite elite;
         if (!member.isNew)
+        {
             elite = stored[member.guid];
+            if (!elite.gearTier)  // stored before elites had gear tiers
+            {
+                elite.gearTier = RollGearTier(elite.job == Job::ANY, Rng());
+                trans->Append(RowSql(member.guid, elite));
+            }
+        }
         else
         {
             auto [it, inserted] = traits.try_emplace(member.unit);
@@ -283,6 +298,7 @@ void Prepare(std::vector<Member> members, bool canLogInTogether)
             elite.job = member.job;
             elite.specDone = member.job == Job::ANY;
             elite.traits = it->second;
+            elite.gearTier = RollGearTier(member.job == Job::ANY, Rng());
             trans->Append(RowSql(member.guid, elite));
         }
         elites[member.guid] = elite;
@@ -296,13 +312,18 @@ void Prepare(std::vector<Member> members, bool canLogInTogether)
     {
         std::unique_lock lock(g_Mutex);
         g_Elites = std::move(elites);
+        for (auto& [unit, guids] : g_Units)
+        {
+            SortMembers(guids);
+            for (uint32 guid : guids)
+                g_Elites[guid].lead = guids.front();
+        }
     }
 
     std::array<uint32, 4> counts{};
     uint32 aggressive = 0;
-    for (auto& [unit, guids] : g_Units)
+    for (auto const& [unit, guids] : g_Units)
     {
-        SortMembers(guids);
         ++counts[std::min<std::size_t>(guids.size(), 3)];
         aggressive += g_Elites[guids.front()].traits.aggressive;
     }
@@ -373,6 +394,46 @@ void GotNewSpec(uint32 guid)
     PlayerbotsDatabase.Execute(RowSql(guid, it->second));
 }
 
+uint32 GearTier(uint32 guid)
+{
+    std::shared_lock lock(g_Mutex);
+    auto const it = g_Elites.find(guid);
+    return it != g_Elites.end() ? it->second.gearTier : 0;
+}
+
+bool NeedsGear(uint32 guid)
+{
+    auto const it = g_Elites.find(guid);
+    return it != g_Elites.end() && !it->second.gearDone;
+}
+
+void GotGear(uint32 guid)
+{
+    auto const it = g_Elites.find(guid);
+    if (it == g_Elites.end())
+        return;
+    {
+        std::unique_lock lock(g_Mutex);
+        it->second.gearDone = true;
+    }
+    PlayerbotsDatabase.Execute(RowSql(guid, it->second));
+}
+
+uint32 LeadOf(uint32 guid)
+{
+    std::shared_lock lock(g_Mutex);
+    auto const it = g_Elites.find(guid);
+    return it != g_Elites.end() && it->second.lead ? it->second.lead : guid;
+}
+
+std::map<uint32, std::vector<uint32>> const& Units() { return g_Units; }
+
+Job JobOf(uint32 guid)
+{
+    auto const it = g_Elites.find(guid);
+    return it != g_Elites.end() ? it->second.job : Job::ANY;
+}
+
 void Update()
 {
     for (auto const& [unit, members] : g_Units)
@@ -387,8 +448,8 @@ std::string Describe(uint32 guid)
         return "";
 
     std::vector<uint32> const& members = g_Units[it->second.unit];
-    std::string text = Acore::StringFormat("{}, {}", SIZE_NAMES[std::min<std::size_t>(members.size(), 3)],
-                                           JOB_NAMES[static_cast<std::size_t>(it->second.job)]);
+    std::string text = Acore::StringFormat("{}, {}, gear tier {}", SIZE_NAMES[std::min<std::size_t>(members.size(), 3)],
+                                           JOB_NAMES[static_cast<std::size_t>(it->second.job)], it->second.gearTier);
     bool first = true;
     for (uint32 other : members)
     {

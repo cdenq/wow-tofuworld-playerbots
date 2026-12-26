@@ -52,6 +52,17 @@ int32 SpecFor(uint8 playerClass, Job job);
 // a damage dealer; everyone left is a solo. A duo or trio that cannot be filled becomes solos.
 void FormUnits(std::vector<Member>& members, std::vector<std::pair<uint32, uint32>> const& sizes, UnitShares const& shares,
                std::mt19937& rng);
+
+// What `counts` (deaths per member of a unit, or kills per member of an enemy group) add up to against a limit of
+// tenacity or appetite: the larger of the mean and half the highest. A trio killed once each is 1; one member killed 5
+// times and the others never is 2.5.
+double Toll(std::vector<uint32> const& counts);
+
+// The deaths, by Toll, after which a unit has lost. `tenacity`: 0 stubborn, 1 steady, 2 flighty.
+double TenacityLimit(uint32 tenacity);
+
+// The gear tier of a new elite: 7 to 9 for a solo, 6 to 8 for a member of a duo or trio.
+uint32 RollGearTier(bool isSolo, std::mt19937& rng);
 }  // namespace TofuElites
 
 #endif

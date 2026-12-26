@@ -2503,13 +2503,13 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
             desiredQuality--;
 
         // Tofu: a gear tier rolls this slot's quality and moves the level window down by the tier's lag.
-        std::vector<int32> tofuOrder;
+        std::vector<TofuGearTiers::SearchStep> tofuSteps;
         size_t tofuStep = 0;
         uint32 windowTop = bot->GetLevel();
         if (tofuTier)
         {
-            tofuOrder = TofuGearTiers::SearchOrder(TofuGearTiers::RollQuality(tofuTier));
-            desiredQuality = tofuOrder[0];
+            tofuSteps = TofuGearTiers::SearchSteps(tofuTier);
+            desiredQuality = tofuSteps[0].quality;
             uint32 const lag = TofuGearTiers::LevelLag(tofuTier);
             windowTop = bot->GetLevel() > lag ? bot->GetLevel() - lag : 1;
         }
@@ -2560,9 +2560,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
         // Tofu: a tier stops at the first quality in its order that has something the bot can wear.
         auto tofuNextQuality = [&]() -> bool
         {
-            if (hasWearableCandidate() || ++tofuStep >= tofuOrder.size())
+            if (hasWearableCandidate() || ++tofuStep >= tofuSteps.size())
                 return false;
-            desiredQuality = tofuOrder[tofuStep];
+            desiredQuality = tofuSteps[tofuStep].quality;
             return true;
         };
 
@@ -2573,6 +2573,7 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
 
             // Tofu: most gray and white gear has no required level, so a tier also searches those by item level.
             bool const tofuUnleveled = tofuTier && desiredQuality <= ITEM_QUALITY_NORMAL;
+            TofuGearTiers::SearchStep const window = tofuTier ? tofuSteps[tofuStep] : TofuGearTiers::SearchStep();
             for (uint32 requiredLevel : TofuSearchLevels(levelTop, levelFloor, tofuUnleveled))
             {
                 for (InventoryType inventoryType : GetPossibleInventoryTypeListBySlot((EquipmentSlots)slot))
@@ -2586,6 +2587,9 @@ void PlayerbotFactory::InitEquipment(bool incremental, bool second_chance)
                         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemId);
                         if (requiredLevel == 0 && tofuUnleveled &&
                             (!proto || proto->ItemLevel <= levelFloor || proto->ItemLevel > levelTop))
+                            continue;
+                        if (window.maxItemLevel && (!proto || proto->ItemLevel < window.minItemLevel ||
+                                                    proto->ItemLevel > window.maxItemLevel))
                             continue;
                         // disable next expansion gear
                         if (sPlayerbotAIConfig.LimitGearExpansion && bot->GetLevel() <= 60 && itemId >= 23728)
@@ -4144,6 +4148,7 @@ bool PlayerbotFactory::TofuRegear()
 
     DestroyEquippedGear(bot);
     InitEquipment(false);
+    InitAmmo();
     if (bot->GetLevel() >= sPlayerbotAIConfig.MinEnchantingBotLevel && TofuGearTiers::AllowsEnchants(tofuTier))
         ApplyEnchantAndGemsNew();
     LOG_INFO("playerbots", "TofuGearTiers: {} (level {}) re-geared at tier {}.", bot->GetName(), bot->GetLevel(),

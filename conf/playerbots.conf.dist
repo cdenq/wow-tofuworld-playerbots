@@ -157,7 +157,7 @@ Playerbots.TofuPopulation.TopStayMinutes = 120
 Playerbots.TofuPopulation.RoleplayerGuild = "Role Players of Azeroth"
 Playerbots.TofuPopulation.EliteGuild = "Method"
 
-# Tofu: the elites (TofuPopulation.ElitePct of the level 80 bots) play in fixed units of one, two, or three: a duo is a healer and a damage dealer, a trio a healer, a melee, and a ranged. A unit logs in and out together, plays as a party, and refuses invites; only a GM can invite a solo. Its character is rolled once and kept in playerbots_tofu_elites: whether it starts fights (always only with characters of its exact level), its tenacity, and its appetite. Elites of the two factions fight each other although they share a guild. Every elite is a solo while TofuPopulation.PerFaction is above 0. Read at server start only.
+# Tofu: the elites (TofuPopulation.ElitePct of the level 80 bots) play in fixed units of one, two, or three: a duo is a healer and a damage dealer, a trio a healer, a melee, and a ranged. A unit logs in and out together, plays as a party, and refuses invites; only a GM can invite a solo. Its character is rolled once and kept in playerbots_tofu_elites: whether it starts fights (always only with characters of its exact level), its tenacity, its appetite, and each member's gear tier (TofuGearTiers: 7 to 9 for a solo, 6 to 8 for the others). At low health a member breaks off, heals, and comes back; a dead one is resurrected by its healer or runs back to its body. The unit counts its deaths and kills together, and it neither hunts nor attacks a Hardcore character. Elites of the two factions fight each other although they share a guild. Every elite is a solo while TofuPopulation.PerFaction is above 0. Read at server start only.
 #   AggressivePct   - percent of the units that start fights; the others only defend themselves
 #   DuoPct, TrioPct - percent of the units with two and three members, the rest are solos. A change applies to units formed later; units that still fit are kept
 Playerbots.TofuElites.AggressivePct = 25
@@ -1330,6 +1330,7 @@ Playerbots.RandomGearLoweringChance = 0
 # Enable: 0 (off, stock gear) or 1
 # Weights: chance of tiers 1 to 5 (default 7,24,38,24,7: a normal curve around tier 3)
 # TierN: "gray,white,green,blue,epic;lag;enchants" (quality weights, levels behind, 1 = enchants and gems at 60+)
+# Tiers 6 to 9 are for the elites (TofuElites) only: each elite rolls its own once and is geared once. Their line has a fourth part, ";lowest,highest": the item levels to pick from. A slot with nothing wearable there goes one elite tier down.
 # RegearOnLogin: 1 strips and re-gears every random bot to its tier when it logs in; use once, then set back to 0
 Playerbots.TofuGearTiers.Enable = 0
 Playerbots.TofuGearTiers.Weights = "7,24,38,24,7"
@@ -1338,6 +1339,10 @@ Playerbots.TofuGearTiers.Tier2 = "0,25,75,0,0;5;0"
 Playerbots.TofuGearTiers.Tier3 = "0,0,90,10,0;2;0"
 Playerbots.TofuGearTiers.Tier4 = "0,0,50,50,0;1;1"
 Playerbots.TofuGearTiers.Tier5 = "0,0,10,65,25;0;1"
+Playerbots.TofuGearTiers.Tier6 = "0,0,0,0,100;0;1;200,213"
+Playerbots.TofuGearTiers.Tier7 = "0,0,0,0,100;0;1;219,232"
+Playerbots.TofuGearTiers.Tier8 = "0,0,0,0,100;0;1;239,251"
+Playerbots.TofuGearTiers.Tier9 = "0,0,0,0,100;0;1;258,277"
 Playerbots.TofuGearTiers.RegearOnLogin = 0
 
 # Unobtainable or unusable items (comma-separated list of item IDs)

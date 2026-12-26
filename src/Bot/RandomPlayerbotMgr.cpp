@@ -1198,6 +1198,8 @@ bool RandomPlayerbotMgr::TofuRestartBot(Player* bot)
     SetValue(bot, "level", level);
     PlayerbotFactory factory(bot, level);
     factory.TofuStartOver();
+    if (TofuGearTiers::Enabled())
+        TofuElites::GotGear(botId);
     botAI->Reset(true);
     RandomTeleportForLevel(bot);
 
@@ -1946,6 +1948,17 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
     // Tofu: the first update after a login decides whether the bot starts its level bracket over.
     if (TofuPopulation::Enabled() && TofuRestartBot(bot))
         return true;
+
+    // Tofu: an elite is geared at its tier once (a restart just did it).
+    if (TofuElites::NeedsGear(botId) && TofuGearTiers::Enabled() && !bot->IsInCombat() && !bot->IsBeingTeleported() &&
+        _tofuRestartsThisUpdate < 3)
+    {
+        ++_tofuRestartsThisUpdate;
+        PlayerbotFactory factory(bot, bot->GetLevel());
+        if (factory.TofuRegear())
+            TofuElites::GotGear(botId);
+        return true;
+    }
 
     // only randomize and teleport idle bots
     bool idleBot = false;

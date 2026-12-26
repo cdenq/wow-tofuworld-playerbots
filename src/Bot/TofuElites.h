@@ -16,6 +16,7 @@
 #include "TofuEliteRules.h"
 #include "TofuTemperamentRules.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,22 @@ int32 SpecTemplate(Player* bot);
 // World thread. True once after its unit was formed: the bot has to start over in the spec of its job.
 bool NeedsNewSpec(uint32 guid);
 void GotNewSpec(uint32 guid);
+
+// Any thread. The gear tier (TofuGearTiers, 6 to 9) of an elite, or 0.
+uint32 GearTier(uint32 guid);
+
+// World thread. True until the bot was geared at its tier once.
+bool NeedsGear(uint32 guid);
+void GotGear(uint32 guid);
+
+// Any thread. The first member of the bot's unit, which stands for all of it in claims and hunts; the bot itself when it is no
+// elite.
+uint32 LeadOf(uint32 guid);
+
+// World thread. Unit -> members, the one that leads first.
+std::map<uint32, std::vector<uint32>> const& Units();
+// World thread. The member's job.
+Job JobOf(uint32 guid);
 
 // World thread, every update of the random-bot manager: groups the units, and brings back who fell behind.
 void Update();

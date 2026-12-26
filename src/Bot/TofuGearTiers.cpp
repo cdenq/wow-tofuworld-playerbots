@@ -13,6 +13,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "SharedDefines.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuPopulation.h"
 
 #include <algorithm>
@@ -29,20 +30,23 @@ struct Tier
     std::array<uint32, QUALITY_COUNT> qualityWeights{};
     uint32 levelLag = 0;
     bool enchants = false;
+    uint32 minItemLevel = 0;  // 0 and 0: any
+    uint32 maxItemLevel = 0;
 };
 
 struct Settings
 {
     bool enabled = false;
     bool regearOnLogin = false;
-    std::array<uint32, TofuGearTiers::TIER_COUNT> tierWeights{7, 24, 38, 24, 7};
+    std::array<uint32, TofuGearTiers::ROLLED_TIER_COUNT> tierWeights{7, 24, 38, 24, 7};
     std::array<Tier, TofuGearTiers::TIER_COUNT> tiers{};
 };
 
 Settings settings;
 
 char const* const TIER_DEFAULTS[TofuGearTiers::TIER_COUNT] = {
-    "25,25,50,0,0;8;0", "0,25,75,0,0;5;0", "0,0,90,10,0;2;0", "0,0,50,50,0;1;1", "0,0,10,65,25;0;1"};
+    "25,25,50,0,0;8;0", "0,25,75,0,0;5;0", "0,0,90,10,0;2;0", "0,0,50,50,0;1;1", "0,0,10,65,25;0;1",
+    "0,0,0,0,100;0;1;200,213", "0,0,0,0,100;0;1;219,232", "0,0,0,0,100;0;1;239,251", "0,0,0,0,100;0;1;258,277"};
 
 std::vector<uint32> ParseNumbers(std::string const& text)
 {
@@ -63,14 +67,15 @@ std::vector<uint32> ParseNumbers(std::string const& text)
     return out;
 }
 
-// "gray,white,green,blue,epic;lag;enchants"
+// "gray,white,green,blue,epic;lag;enchants", for an item level window also ";lowest,highest"
 bool ParseTier(std::string const& text, Tier& tier)
 {
     std::stringstream stream(text);
-    std::string weights, lag, enchants;
+    std::string weights, lag, enchants, itemLevels;
     std::getline(stream, weights, ';');
     std::getline(stream, lag, ';');
     std::getline(stream, enchants, ';');
+    std::getline(stream, itemLevels, ';');
 
     std::vector<uint32> const numbers = ParseNumbers(weights);
     if (numbers.size() != QUALITY_COUNT)
@@ -89,6 +94,14 @@ bool ParseTier(std::string const& text, Tier& tier)
     tier.levelLag = lagNumber.empty() ? 0 : std::min<uint32>(lagNumber[0], 40);
     std::vector<uint32> const enchantNumber = ParseNumbers(enchants);
     tier.enchants = !enchantNumber.empty() && enchantNumber[0] != 0;
+
+    std::vector<uint32> const window = ParseNumbers(itemLevels);
+    if (window.empty())
+        return true;
+    if (window.size() != 2 || !window[1] || window[0] > window[1])
+        return false;
+    tier.minItemLevel = window[0];
+    tier.maxItemLevel = window[1];
     return true;
 }
 
@@ -130,9 +143,9 @@ void Load()
     uint32 weightSum = 0;
     for (uint32 weight : weights)
         weightSum += weight;
-    if (weights.size() == TIER_COUNT && weightSum)
+    if (weights.size() == ROLLED_TIER_COUNT && weightSum)
     {
-        for (uint32 i = 0; i < TIER_COUNT; ++i)
+        for (uint32 i = 0; i < ROLLED_TIER_COUNT; ++i)
             loaded.tierWeights[i] = weights[i];
     }
     else
@@ -189,8 +202,11 @@ uint32 TierOf(Player* bot)
     if (TofuAutonomousAlt::IsEnabled(guid) || !sRandomPlayerbotMgr.IsRandomBot(bot))
         return 0;
 
+    if (uint32 const elite = TofuElites::GearTier(guid))
+        return std::min(elite, TIER_COUNT);
+
     uint32 const stored = TofuPopulation::GearTier(guid);
-    return stored ? std::min(stored, TIER_COUNT) : TierFromGuid(guid);
+    return stored ? std::min(stored, ROLLED_TIER_COUNT) : TierFromGuid(guid);
 }
 
 uint32 TierFromGuid(uint32 guid)
@@ -198,14 +214,7 @@ uint32 TierFromGuid(uint32 guid)
     // Spread consecutive GUIDs over the range before taking the weighted pick.
     uint32 hash = guid * 2654435761u;
     hash ^= hash >> 16;
-    return PickWeighted(settings.tierWeights.data(), TIER_COUNT, hash) + 1;
-}
-
-int32 RollQuality(uint32 tier)
-{
-    Tier const& data = TierData(tier);
-    return static_cast<int32>(PickWeighted(data.qualityWeights.data(), QUALITY_COUNT, urand(0, 0x7FFFFFFF))) +
-           ITEM_QUALITY_POOR;
+    return PickWeighted(settings.tierWeights.data(), ROLLED_TIER_COUNT, hash) + 1;
 }
 
 int32 MaxQuality(uint32 tier)
@@ -217,15 +226,25 @@ int32 MaxQuality(uint32 tier)
     return ITEM_QUALITY_UNCOMMON;
 }
 
-std::vector<int32> SearchOrder(int32 rolled)
+std::vector<SearchStep> SearchSteps(uint32 tier)
 {
-    std::vector<int32> order{rolled};
+    Tier const& data = TierData(tier);
+    int32 const rolled =
+        static_cast<int32>(PickWeighted(data.qualityWeights.data(), QUALITY_COUNT, urand(0, 0x7FFFFFFF))) +
+        ITEM_QUALITY_POOR;
+
+    std::vector<SearchStep> steps;
+    for (uint32 lower = std::min(tier, TIER_COUNT); data.maxItemLevel && lower; --lower)
+        if (Tier const& other = TierData(lower); other.maxItemLevel)
+            steps.push_back({rolled, other.minItemLevel, other.maxItemLevel});
+    steps.push_back({rolled, 0, 0});
+
     if (rolled < ITEM_QUALITY_UNCOMMON)
         for (int32 quality = rolled + 1; quality <= ITEM_QUALITY_UNCOMMON; ++quality)
-            order.push_back(quality);
+            steps.push_back({quality, 0, 0});
     for (int32 quality = rolled - 1; quality >= ITEM_QUALITY_POOR; --quality)
-        order.push_back(quality);
-    return order;
+        steps.push_back({quality, 0, 0});
+    return steps;
 }
 
 uint32 LevelLag(uint32 tier) { return TierData(tier).levelLag; }
