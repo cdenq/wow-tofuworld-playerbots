@@ -355,7 +355,7 @@ uint32 RestartLevel(uint32 level, Place const& place, bool deathKnight, LevelCou
 std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, bool twins,
                              std::mt19937& rng)
 {
-    // What logs in at once: one bot, or two twins.
+    // What logs in at once: one bot, two twins, or a unit of elites. The shares count these, not the bots.
     struct Unit
     {
         std::vector<uint32> guids;
@@ -371,12 +371,14 @@ std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, 
 
     std::shuffle(roster.begin(), roster.end(), rng);
     using GroupKey = std::tuple<Role, uint8, uint8>;
-    std::map<std::pair<GroupKey, uint32>, Unit> units;
+    std::map<std::pair<GroupKey, uint64>, Unit> units;
     for (RosterEntry const& entry : roster)
     {
         bool const paired = twins && entry.slot != NO_SLOT;
         GroupKey const key{entry.place.role, entry.place.low, twins ? uint8(0) : entry.team};
-        Unit& unit = units[{key, paired ? entry.slot : NO_SLOT + 1 + entry.guid}];
+        constexpr uint64 UNIT_KEY = uint64(1) << 32;
+        uint64 const single = uint64(NO_SLOT) + 1 + entry.guid;
+        Unit& unit = units[{key, paired ? entry.slot : entry.unit ? UNIT_KEY * 2 + entry.unit : single}];
         unit.guids.push_back(entry.guid);
         unit.inSet = unit.inSet || entry.inSet;
         unit.lastOnline = std::max(unit.lastOnline, entry.lastOnline);
@@ -416,7 +418,8 @@ std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, 
                 bestShort = missing;
             }
         }
-        if (!best || picks.size() + best->waiting.back()->guids.size() > count)
+        // A unit of elites may pass `count` by one or two bots; twins never do.
+        if (!best || (twins && picks.size() + best->waiting.back()->guids.size() > count))
             break;
 
         Unit const* unit = best->waiting.back();

@@ -147,8 +147,8 @@ Playerbots.TofuPopulation.Level80Pct = 20
 Playerbots.TofuPopulation.BracketSize = 5
 Playerbots.TofuPopulation.GankerPct = 25
 Playerbots.TofuPopulation.AssassinPct = 25
-Playerbots.TofuPopulation.RoleplayerPct = 10
-Playerbots.TofuPopulation.ElitePct = 20
+Playerbots.TofuPopulation.RoleplayerPct = 0
+Playerbots.TofuPopulation.ElitePct = 90
 Playerbots.TofuPopulation.PerFaction = 0
 Playerbots.TofuPopulation.OnlinePct = 50
 Playerbots.TofuPopulation.SessionMinMinutes = 60
@@ -157,10 +157,17 @@ Playerbots.TofuPopulation.TopStayMinutes = 120
 Playerbots.TofuPopulation.RoleplayerGuild = "Role Players of Azeroth"
 Playerbots.TofuPopulation.EliteGuild = "Method"
 
+# Tofu: the elites (TofuPopulation.ElitePct of the level 80 bots) play in fixed units of one, two, or three: a duo is a healer and a damage dealer, a trio a healer, a melee, and a ranged. A unit logs in and out together, plays as a party, and refuses invites; only a GM can invite a solo. Its character is rolled once and kept in playerbots_tofu_elites: whether it starts fights (always only with characters of its exact level), its tenacity, and its appetite. Elites of the two factions fight each other although they share a guild. Every elite is a solo while TofuPopulation.PerFaction is above 0. Read at server start only.
+#   AggressivePct   - percent of the units that start fights; the others only defend themselves
+#   DuoPct, TrioPct - percent of the units with two and three members, the rest are solos. A change applies to units formed later; units that still fit are kept
+Playerbots.TofuElites.AggressivePct = 25
+Playerbots.TofuElites.DuoPct = 25
+Playerbots.TofuElites.TrioPct = 25
+
 # Tofu: temperament of the fixed population's bots, rolled at every login. The disposition says whom a bot starts a fight with, by level: passive nobody (PvP flag off), defensive nobody, fearful 3 or more levels below (and it runs from everyone else), honorable within 2 levels, aggressive up to 4 above and everything below (and it runs from 5 or more above), foolhardy everyone. Every bot but a passive one is PvP-flagged. No bot attacks an unflagged character, and every bot treats a Hardcore character as an honorable one does. Self-defense, duels, battlegrounds, and a battle for Wintergrasp are free. Needs TofuPopulation.Enable = 1. Read at server start only.
 #   Enable          - 0 (off) or 1
 #   LevelCap        - no bot starts a fight with a character this many or more levels below it, whatever its disposition; also holds for autonomous alts and alt gankers (0 = no cap)
-#   NormalWeights, GankerWeights, EliteWeights - weights of passive, defensive, fearful, honorable, aggressive, foolhardy; GankerWeights also for assassins, NormalWeights for every other role
+#   NormalWeights, GankerWeights - weights of passive, defensive, fearful, honorable, aggressive, foolhardy; GankerWeights also for assassins, NormalWeights for every other role but the elites (TofuElites)
 #   NerveHealthPct  - below this health in a fight with a player, the bot's nerve decides whether it runs
 #   NerveWeights    - weights of stalwart (fights on), skittish (runs for the rest of the fight), calculating (runs while the enemy is healthier)
 #   TenacityWeights - weights of stubborn, steady, flighty: how likely a bot comes back after a death (70, 50, 30 percent), goes to another zone (25, 40, 50), or logs out
@@ -170,7 +177,6 @@ Playerbots.TofuTemperament.Enable = 0
 Playerbots.TofuTemperament.LevelCap = 10
 Playerbots.TofuTemperament.NormalWeights = "25,25,15,15,15,5"
 Playerbots.TofuTemperament.GankerWeights = "0,0,15,25,45,15"
-Playerbots.TofuTemperament.EliteWeights = "0,10,10,30,40,10"
 Playerbots.TofuTemperament.NerveHealthPct = 30
 Playerbots.TofuTemperament.NerveWeights = "20,20,60"
 Playerbots.TofuTemperament.TenacityWeights = "1,1,1"

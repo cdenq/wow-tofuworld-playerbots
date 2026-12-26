@@ -4,7 +4,8 @@
  * or (at your option) any later version.
  */
 
-// Tofu Worldview: the temperament of the random bots of the fixed population (TofuPopulation), rolled at every login:
+// Tofu Worldview: the temperament of the random bots of the fixed population (TofuPopulation), rolled at every login
+// (an elite's comes from its unit instead and never changes, TofuElites):
 // - disposition: whom it starts a fight with or runs from, by level, and whether it is PvP-flagged;
 // - nerve: whether it runs at low health against a player;
 // - tenacity: whether it comes back, goes to another zone, or logs out after a death;

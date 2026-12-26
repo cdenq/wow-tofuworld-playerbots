@@ -5,6 +5,7 @@
  */
 
 #include "LeaveGroupAction.h"
+#include "TofuElites.h"
 #include "Event.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
@@ -109,7 +110,7 @@ bool LeaveFarAwayAction::isUseful()
     if (bot->InBattlegroundQueue())
         return false;
 
-    if (!bot->GetGroup())
+    if (!bot->GetGroup() || TofuElites::InUnitGroup(bot))  // Tofu: an elite unit stays together
         return false;
 
     Player* groupLeader = botAI->GetGroupLeader();

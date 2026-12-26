@@ -21,6 +21,7 @@
 #include "PlayerbotsDatabase.h"
 #include "Random.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuGearTiers.h"
 
 #include <algorithm>
@@ -139,6 +140,13 @@ void Save(uint32 guid, Bot& bot)
 bool AreTwins(Bot const& a, Bot const& b)
 {
     return HasTwins() && a.slot != NO_SLOT && a.team != b.team && a.slot == b.slot && a.place == b.place;
+}
+
+// Twins, or members of one elite unit: they share a session.
+bool LogInTogether(uint32 guidA, Bot const& a, uint32 guidB, Bot const& b)
+{
+    uint32 const unit = TofuElites::UnitOf(guidA);
+    return AreTwins(a, b) || (unit && unit == TofuElites::UnitOf(guidB));
 }
 
 bool IsTopLeveler(Bot const& bot) { return bot.place.high == TOP_LEVEL && bot.place.low < TOP_LEVEL; }
@@ -314,8 +322,8 @@ void Load()
     settings.shares.bracketSize = std::clamp<uint32>(number("BracketSize", 5), 2, TOP_LEVEL);
     settings.shares.gankerPct = percent("GankerPct", 25);
     settings.shares.assassinPct = percent("AssassinPct", 25);
-    settings.shares.roleplayerPct = percent("RoleplayerPct", 10);
-    settings.shares.elitePct = percent("ElitePct", 20);
+    settings.shares.roleplayerPct = percent("RoleplayerPct", 0);
+    settings.shares.elitePct = percent("ElitePct", 90);
     settings.shares.perFaction = number("PerFaction", 0);
     settings.onlinePct = percent("OnlinePct", 50);
     settings.sessionMin = std::clamp<uint32>(number("SessionMinMinutes", 60), 1, 10080) * MINUTE;
@@ -449,6 +457,7 @@ void Prepare(std::vector<uint32> const& accounts)
         accountList += (accountList.empty() ? "" : ",") + std::to_string(account);
 
     std::vector<Candidate> candidates;
+    std::unordered_map<uint32, uint8> classes;
     std::unordered_map<uint32, Bot> bots;
     if (QueryResult result = CharacterDatabase.Query(
             "SELECT c.guid, c.race, c.class, c.level, c.logout_time, IFNULL(gm.guildid, 0) FROM characters c "
@@ -492,6 +501,7 @@ void Prepare(std::vector<uint32> const& accounts)
             }
 
             candidates.push_back(candidate);
+            classes[candidate.guid] = candidate.playerClass;
             bots[candidate.guid] = bot;
         } while (result->NextRow());
     }
@@ -567,6 +577,18 @@ void Prepare(std::vector<uint32> const& accounts)
         std::unique_lock lock(g_Mutex);
         g_Bots = std::move(assigned);
     }
+
+    std::vector<TofuElites::Member> elites;
+    for (auto const& [guid, bot] : g_Bots)
+        if (bot.place.role == Role::ELITE)
+        {
+            TofuElites::Member member;
+            member.guid = guid;
+            member.team = bot.team;
+            member.playerClass = classes[guid];
+            elites.push_back(member);
+        }
+    TofuElites::Prepare(std::move(elites), !HasTwins());
 
     std::string roleText;
     for (uint32 i = 0; i < ROLE_COUNT; ++i)
@@ -666,19 +688,22 @@ std::vector<uint32> Pick(std::unordered_set<uint32> const& botSet, uint32 count,
     std::vector<RosterEntry> roster;
     roster.reserve(g_Bots.size());
     for (auto const& [guid, bot] : g_Bots)
-        roster.push_back({guid, bot.team, bot.place, bot.slot, botSet.contains(guid), bot.lastOnline});
+        roster.push_back(
+            {guid, bot.team, bot.place, bot.slot, TofuElites::UnitOf(guid), botSet.contains(guid), bot.lastOnline});
 
     std::vector<uint32> const picks = PickNext(std::move(roster), g_Settings.onlinePct, count, HasTwins(), Rng());
     Bot const* previous = nullptr;
+    uint32 previousGuid = 0;
     for (uint32 guid : picks)
     {
         Bot& bot = g_Bots[guid];
         // Spread over the whole range while the set fills, so the first sessions do not end together.
-        bot.sessionLeft = previous && AreTwins(*previous, bot)
+        bot.sessionLeft = previous && LogInTogether(previousGuid, *previous, guid, bot)
                               ? previous->sessionLeft
                               : urand(filled ? g_Settings.sessionMin : MINUTE, g_Settings.sessionMax);
         bot.checkRestart = true;
         previous = &bot;
+        previousGuid = guid;
     }
     return picks;
 }
@@ -691,7 +716,7 @@ void EndSession(uint32 guid)
 
     it->second.sessionLeft = 0;
     for (auto& [otherGuid, other] : g_Bots)
-        if (AreTwins(it->second, other))
+        if (LogInTogether(guid, it->second, otherGuid, other))
             other.sessionLeft = 0;
 }
 
@@ -743,8 +768,12 @@ uint32 TakeRestart(Player* player)
     // The level 80 share never leaves its level, so it starts over once to get its twin's gear tier.
     if (!level && HasTwins() && !bot.run && bot.place.low == bot.place.high)
         level = bot.place.high;
+    // An elite whose unit was just formed starts over once, in the spec of its job.
+    if (!level && TofuElites::NeedsNewSpec(guid))
+        level = bot.place.high;
     if (!level)
         return 0;
+    TofuElites::GotNewSpec(guid);
 
     ++bot.run;
     uint32 const tier = RollGearTier(bot);

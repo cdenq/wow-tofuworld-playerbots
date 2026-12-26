@@ -6,6 +6,7 @@
 
 #include "RandomPlayerbotMgr.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuGearTiers.h"
 #include "TofuModes.h"
 #include "TofuPopulation.h"
@@ -1041,6 +1042,7 @@ void RandomPlayerbotMgr::TofuRotateBots(bool mayLogIn, bool mayLogOut)
 
 void RandomPlayerbotMgr::TofuUpdateBehavior()
 {
+    TofuElites::Update();
     if (!TofuTemperament::Enabled() && !TofuModes::Enabled())
         return;
 
@@ -1063,7 +1065,8 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                           return true;
                       if (now < death.time + CORPSE_SECONDS || bot->IsBeingTeleported() || bot->IsInFlight())
                           return false;
-                      if (bot->GetGroup() || bot->InBattleground() || bot->InBattlegroundQueue() ||
+                      bool const inUnit = TofuElites::InUnitGroup(bot);
+                      if ((bot->GetGroup() && !inUnit) || bot->InBattleground() || bot->InBattlegroundQueue() ||
                           bot->GetMap()->Instanceable())
                           return true;
 
@@ -1076,6 +1079,9 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                       PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
                       if (!botAI || bot->IsInCombat())
                           return false;
+                      if (inUnit)
+                          if (Player* leader = botAI->GetGroupLeader(); leader && leader != bot && leader->IsInCombat())
+                              return false;
                       if (botAI->HasPlayerNearby(150.0f) && now < death.time + CORPSE_WATCHED_SECONDS)
                           return false;
 
@@ -1085,6 +1091,9 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                           SetEventValue(death.guid, "revive", 0, 0);
                           Refresh(bot);
                       }
+                      // One of an elite unit that has died too often sits the fight out, then rejoins its leader.
+                      if (inUnit && !bot->GetGroup()->IsLeader(bot->GetGUID()))
+                          return true;
                       TofuModes::OnHuntEnded(death.guid);
                       TofuAutonomousAlt::SetHunting(death.guid, false);  // the module then ends the hunt
                       TofuTeleportForLevel(bot, death.zoneId);
@@ -1114,10 +1123,14 @@ void RandomPlayerbotMgr::TofuUpdateMode(Player* bot)
     uint32 const guid = bot->GetGUID().GetCounter();
     if (!TofuModes::Governs(bot))
         return;
+    // The leader of an elite unit picks for everyone; the others follow it.
+    bool const inUnit = TofuElites::InUnitGroup(bot);
+    if (inUnit && !bot->GetGroup()->IsLeader(bot->GetGUID()))
+        return;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     bool const ready = botAI && bot->IsAlive() && !bot->IsInCombat() && !bot->IsInFlight() &&
-                       !bot->IsBeingTeleported() && !bot->GetGroup() && !bot->InBattleground() &&
+                       !bot->IsBeingTeleported() && (!bot->GetGroup() || inUnit) && !bot->InBattleground() &&
                        !bot->InBattlegroundQueue() && !bot->InBattlefield() && !bot->GetMap()->Instanceable() &&
                        !botAI->HasGameClientMaster() && !TofuPopulation::ChecksRestart(guid);
 
@@ -1833,7 +1846,8 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
     if (!player->IsInWorld())
         return false;
 
-    if (player->GetGroup() || player->HasUnitState(UNIT_STATE_IN_FLIGHT))
+    // Tofu: an elite unit is a party and is still updated.
+    if ((player->GetGroup() && !TofuElites::InUnitGroup(player)) || player->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return false;
 
     uint32 update = GetEventValue(bot, "update");
@@ -1919,7 +1933,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
 
     // leave group if leader is rndbot
     Group* group = bot->GetGroup();
-    if (group && !group->isLFGGroup() && IsRandomBot(group->GetLeader()))
+    if (group && !group->isLFGGroup() && IsRandomBot(group->GetLeader()) && !TofuElites::InUnitGroup(bot))  // Tofu
     {
         botAI->LeaveOrDisbandGroup();
         LOG_INFO("playerbots", "Bot {} remove from group since leader is random bot.", bot->GetName().c_str());
@@ -2730,7 +2744,7 @@ void RandomPlayerbotMgr::Refresh(Player* bot)
     uint32 money = bot->GetMoney();
     bot->SetMoney(money + 500 * sqrt(urand(1, bot->GetLevel() * 5)));
 
-    if (bot->GetGroup())
+    if (bot->GetGroup() && !TofuElites::InUnitGroup(bot))  // Tofu: an elite unit stays together
         botAI->LeaveOrDisbandGroup();
 
     if (pmo)

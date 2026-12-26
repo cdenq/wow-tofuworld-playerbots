@@ -12,6 +12,7 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "WorldPacket.h"
 
 bool AcceptInvitationAction::Execute(Event /*event*/)
@@ -28,7 +29,8 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
     bool const allowed = autonomousAlt ? TofuAutonomousAlt::CanInvite(bot, inviter)
                                        : botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter);
 
-    if (!allowed)
+    // Tofu: elites join only a GM.
+    if (!allowed || TofuElites::RefusesInvite(bot, inviter))
     {
         WorldPacket data(SMSG_GROUP_DECLINE, 10);
         data << bot->GetName();

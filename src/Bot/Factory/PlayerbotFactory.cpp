@@ -38,6 +38,7 @@
 #include "ReputationMgr.h"
 #include "SharedDefines.h"
 #include "StatsWeightCalculator.h"
+#include "TofuElites.h"
 #include "TofuGearTiers.h"
 #include "TofuPopulation.h"
 #include "SpellMgr.h"
@@ -1767,6 +1768,9 @@ uint32 PlayerbotFactory::InitTalentsTree(bool increment /*false*/, bool use_temp
             specTab = 0;
             LOG_ERROR("playerbots", "Fail to select spec num for bot {}! Set to 0.", bot->GetName());
         }
+        // Tofu: a member of an elite duo or trio takes the spec of its job.
+        if (int32 const wanted = TofuElites::SpecTemplate(bot); wanted >= 0)
+            specTab = wanted;
     }
     if (reset)
     {

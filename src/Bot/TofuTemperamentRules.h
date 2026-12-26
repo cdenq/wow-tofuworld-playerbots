@@ -60,8 +60,9 @@ constexpr int32 AGGRESSIVE_ABOVE = 4;  // aggressive bots attack up to this many
 
 // `diff` is the target's level minus the bot's in every function below.
 
-// Whether the disposition starts a fight. The level cap is separate (WithinLevelCap).
-bool Attacks(Disposition disposition, int32 diff);
+// Whether the disposition starts a fight. The level cap is separate (WithinLevelCap). `parity`: only with a character of
+// its exact level (elites).
+bool Attacks(Disposition disposition, int32 diff, bool parity = false);
 
 // Whether the bot runs when such a character comes near.
 bool RunsFrom(Disposition disposition, int32 diff);
@@ -73,8 +74,9 @@ bool WithinLevelCap(int32 diff, uint32 cap);
 // `enemyHealth`: the health of the healthiest player it fights.
 bool NerveRuns(Nerve nerve, bool wasRunning, float health, float enemyHealth, float nerveHealth);
 
-// `roll` is 0 to 99, `comebacks` how often it already came back against this killer.
-AfterDeath AfterDeathOutcome(Tenacity tenacity, uint32 comebacks, uint32 roll);
+// `roll` is 0 to 99, `comebacks` how often it already came back against this killer. `neverQuits` (elites): it comes back
+// every time until its tenacity's limit, then leaves.
+AfterDeath AfterDeathOutcome(Tenacity tenacity, uint32 comebacks, uint32 roll, bool neverQuits = false);
 
 // An index picked by weight, or `fallback` when every weight is 0.
 uint32 PickWeighted(std::vector<double> const& weights, uint32 fallback, std::mt19937& rng);

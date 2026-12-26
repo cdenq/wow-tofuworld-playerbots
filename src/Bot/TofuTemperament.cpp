@@ -19,6 +19,7 @@
 #include "StringConvert.h"
 #include "Tokenize.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuPopulation.h"
 
 #include <algorithm>
@@ -62,7 +63,6 @@ struct Settings
     uint32 levelCap = 10;
     std::vector<double> normalWeights;
     std::vector<double> gankerWeights;
-    std::vector<double> eliteWeights;
     std::vector<double> nerveWeights;
     std::vector<double> tenacityWeights;
     float nerveHealth = 30.0f;
@@ -77,6 +77,7 @@ struct Bot
     Nerve nerve = Nerve::STALWART;
     Tenacity tenacity = Tenacity::STEADY;
     uint32 appetite = 2;
+    bool parity = false;  // starts fights only with its exact level (elites)
 
     // Running (map thread of the bot).
     bool shyRunning = false;    // from a character that came near
@@ -167,6 +168,7 @@ bool GetTraits(uint32 guid, Bot& out)
     out.nerve = bot.nerve;
     out.tenacity = bot.tenacity;
     out.appetite = bot.appetite;
+    out.parity = bot.parity;
     out.shyRunning = bot.shyRunning;
     out.nerveRunning = bot.nerveRunning;
     out.runSince = bot.runSince;
@@ -219,6 +221,12 @@ Player* FindThreat(Player* bot, Disposition disposition, float range)
                      [bot, disposition](Player* other) { return RunsFrom(disposition, LevelDiff(bot, other)); });
 }
 
+// Elites share a guild across the factions, and still fight the other side.
+bool AreRivalElites(Player* bot, Player* other)
+{
+    return bot->GetTeamId() != other->GetTeamId() && TofuElites::IsElite(Low(bot)) && TofuElites::IsElite(Low(other));
+}
+
 // Says a line to a player's character, at most once per bot and character, and per character, in the greet times.
 bool SpeakTo(Player* bot, Player* target, Lines const& lines)
 {
@@ -264,7 +272,6 @@ void Load()
     settings.levelCap = sConfigMgr->GetOption<uint32>("Playerbots.TofuTemperament.LevelCap", 10);
     settings.normalWeights = ReadWeights("NormalWeights", "25,25,15,15,15,5", DISPOSITION_COUNT);
     settings.gankerWeights = ReadWeights("GankerWeights", "0,0,15,25,45,15", DISPOSITION_COUNT);
-    settings.eliteWeights = ReadWeights("EliteWeights", "0,10,10,30,40,10", DISPOSITION_COUNT);
     settings.nerveWeights = ReadWeights("NerveWeights", "20,20,60", NERVE_COUNT);
     settings.tenacityWeights = ReadWeights("TenacityWeights", "1,1,1", TENACITY_COUNT);
     settings.nerveHealth = sConfigMgr->GetOption<float>("Playerbots.TofuTemperament.NerveHealthPct", 30.0f);
@@ -313,7 +320,7 @@ bool IsPrey(Player* bot, Player* target)
     if (!g_Settings.enabled || !bot || !target)
         return true;
 
-    if (bot->GetGuildId() && bot->GetGuildId() == target->GetGuildId())
+    if (bot->GetGuildId() && bot->GetGuildId() == target->GetGuildId() && !AreRivalElites(bot, target))
         return false;
 
     int32 const diff = LevelDiff(bot, target);
@@ -324,7 +331,7 @@ bool IsPrey(Player* bot, Player* target)
     if (!Applies(bot) || !GetTraits(Low(bot), self))
         return true;
 
-    if (!Attacks(self.disposition, diff) || HasHadEnough(bot, target->GetGUID()))
+    if (!Attacks(self.disposition, diff, self.parity) || HasHadEnough(bot, target->GetGUID()))
         return false;
 
     // Every bot is honorable toward a Hardcore character, and a Hardcore bot is never a target.
@@ -493,7 +500,7 @@ void OnDied(Player* player)
     // Left over when the bot came back from its last death by itself.
     TakeRevivesHere(Low(player));
 
-    if (!Applies(player) || player->GetGroup() || player->InBattleground() || player->InArena() ||
+    if (!Applies(player) || (player->GetGroup() && !TofuElites::InUnitGroup(player)) || player->InBattleground() || player->InArena() ||
         player->InBattlefield() || player->GetMap()->Instanceable())
         return;
 
@@ -512,7 +519,7 @@ void OnDied(Player* player)
     self.shyRunning = false;
     self.nerveRunning = false;
 
-    AfterDeath outcome = AfterDeathOutcome(self.tenacity, self.comebacks[killer], roll);
+    AfterDeath outcome = AfterDeathOutcome(self.tenacity, self.comebacks[killer], roll, self.parity);
     if (!killer)
     {
         std::erase_if(self.creatureDeaths, [now](uint32 time) { return now >= time + DEATH_WINDOW_SECONDS; });
@@ -544,14 +551,22 @@ void Roll(Player* bot)
     if (TofuPopulation::HasRole(guid, TofuPopulation::Role::GANKER) ||
         TofuPopulation::HasRole(guid, TofuPopulation::Role::ASSASSIN))
         weights = &g_Settings.gankerWeights;
-    else if (TofuPopulation::HasRole(guid, TofuPopulation::Role::ELITE))
-        weights = &g_Settings.eliteWeights;
 
     Bot self;
     self.disposition = static_cast<Disposition>(PickWeighted(*weights, 0, Rng()));
     self.nerve = static_cast<Nerve>(PickWeighted(g_Settings.nerveWeights, 0, Rng()));
     self.tenacity = static_cast<Tenacity>(PickWeighted(g_Settings.tenacityWeights, 1, Rng()));
     self.appetite = urand(g_Settings.appetiteMin, g_Settings.appetiteMax);
+
+    // An elite never runs, and its unit's traits are fixed.
+    if (TofuElites::Traits traits; TofuElites::GetTraits(guid, traits))
+    {
+        self.parity = true;
+        self.disposition = traits.aggressive ? Disposition::AGGRESSIVE : Disposition::DEFENSIVE;
+        self.nerve = Nerve::STALWART;
+        self.tenacity = traits.tenacity;
+        self.appetite = traits.appetite;
+    }
 
     std::unique_lock lock(g_Mutex);
     g_Bots[guid] = std::move(self);
@@ -622,8 +637,11 @@ std::string Describe(uint32 guid)
     if (!g_Settings.enabled || !GetTraits(guid, self))
         return "";
 
-    return Acore::StringFormat("{}, {}, {}, appetite {}", DISPOSITION_NAMES[static_cast<uint32>(self.disposition)],
+    std::string const unit = TofuElites::Describe(guid);
+    return Acore::StringFormat("{}{}, {}, {}, appetite {}{}", DISPOSITION_NAMES[static_cast<uint32>(self.disposition)],
+                               self.parity ? " (own level only)" : "",
                                NERVE_NAMES[static_cast<uint32>(self.nerve)],
-                               TENACITY_NAMES[static_cast<uint32>(self.tenacity)], self.appetite);
+                               TENACITY_NAMES[static_cast<uint32>(self.tenacity)], self.appetite,
+                               unit.empty() ? "" : "; " + unit);
 }
 }  // namespace TofuTemperament

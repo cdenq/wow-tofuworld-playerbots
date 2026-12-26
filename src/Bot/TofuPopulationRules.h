@@ -39,8 +39,8 @@ struct Shares
     uint32 level80Pct = 20;     // of all bots
     uint32 gankerPct = 25;      // of the levelers, assassins included
     uint32 assassinPct = 25;    // of the gankers
-    uint32 roleplayerPct = 10;  // of the levelers
-    uint32 elitePct = 20;       // of the level 80 share
+    uint32 roleplayerPct = 0;   // of the levelers
+    uint32 elitePct = 90;       // of the level 80 share
     uint32 perFaction = 0;      // places per faction, every one with a twin in the other faction; 0: all bots, no twins
 };
 
@@ -93,12 +93,13 @@ struct RosterEntry
     uint8 team = 0;
     Place place;
     uint32 slot = NO_SLOT;
+    uint32 unit = 0;  // bots with the same number log in together (TofuElites); 0: alone
     bool inSet = false;
     uint32 lastOnline = 0;
 };
 
 // Up to `count` bots outside the set to log in: always from the role, bracket, and team furthest below its online
-// share, the one offline longest first. With `twins` both twins are picked together, next to each other, and only while both are outside the set.
+// share, the one offline longest first. The bots of a unit are picked together, next to each other, also when that is one or two more than `count`. With `twins` both twins are picked together, next to each other, and only while both are outside the set.
 std::vector<uint32> PickNext(std::vector<RosterEntry> roster, uint32 onlinePct, uint32 count, bool twins,
                              std::mt19937& rng);
 
