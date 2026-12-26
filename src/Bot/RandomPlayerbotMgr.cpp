@@ -10,6 +10,7 @@
 #include "TofuGearTiers.h"
 #include "TofuModes.h"
 #include "TofuPopulation.h"
+#include "TofuSeek.h"
 #include "PlayerbotsDatabase.h"
 #include "AiFactory.h"
 #include "Battleground.h"
@@ -885,7 +886,7 @@ bool RandomPlayerbotMgr::IsRemovableBot(Player* bot)
     if (!bot || !bot->IsInWorld() || !IsRandomBot(bot))
         return false;
 
-    if (bot->IsInCombat())
+    if (bot->IsInCombat() || TofuSeek::IsSeeking(bot))  // Tofu
         return false;
 
     // In-flight or mid-teleport.
@@ -1061,7 +1062,7 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                   [&](TofuTemperament::Death const& death)
                   {
                       Player* bot = GetPlayerBot(death.guid);
-                      if (!bot || !bot->IsInWorld() || now >= death.time + GIVE_UP_SECONDS)
+                      if (!bot || !bot->IsInWorld() || now >= death.time + GIVE_UP_SECONDS || TofuSeek::IsSeeking(bot))
                           return true;
                       if (now < death.time + CORPSE_SECONDS || bot->IsBeingTeleported() || bot->IsInFlight())
                           return false;
@@ -1106,7 +1107,7 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
     for (uint32 guid : currentBots)
     {
         Player* bot = GetPlayerBot(guid);
-        if (!bot || !bot->IsInWorld() || bot->IsDuringRemoveFromWorld())
+        if (!bot || !bot->IsInWorld() || bot->IsDuringRemoveFromWorld() || TofuSeek::IsSeeking(bot))
             continue;
         if (!bot->InBattleground() && !bot->InArena())
             TofuTemperament::ApplyPvPFlag(bot);
@@ -1844,6 +1845,9 @@ bool RandomPlayerbotMgr::ProcessBot(uint32 bot)
     }
 
     if (!player->IsInWorld())
+        return false;
+
+    if (TofuSeek::IsSeeking(player))  // Tofu
         return false;
 
     // Tofu: an elite unit is a party and is still updated.

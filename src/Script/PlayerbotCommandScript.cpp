@@ -13,6 +13,7 @@
 #include "PlayerbotMgr.h"
 #include "RandomPlayerbotMgr.h"
 #include "ScriptMgr.h"
+#include "TofuSeek.h"
 
 using namespace Acore::ChatCommands;
 
@@ -41,6 +42,7 @@ public:
             {"gtask", HandleGuildTaskCommand, SEC_GAMEMASTER, Console::Yes},
             {"pmon", HandlePerfMonCommand, SEC_GAMEMASTER, Console::Yes},
             {"rndbot", HandleRandomPlayerbotCommand, SEC_GAMEMASTER, Console::Yes},
+            {"seek", HandleTofuSeekCommand, SEC_GAMEMASTER, Console::No},
             {"debug", playerbotsDebugCommandTable},
             {"account", playerbotsAccountCommandTable},
         };
@@ -55,6 +57,13 @@ public:
     static bool HandlePlayerbotCommand(ChatHandler* handler, char const* args)
     {
         return PlayerbotMgr::HandlePlayerbotMgrCommand(handler, args);
+    }
+
+    // Tofu: a bot's visit to yourself now: .playerbots seek [buffer|roller]
+    static bool HandleTofuSeekCommand(ChatHandler* handler, Optional<std::string> event)
+    {
+        handler->SendSysMessage(TofuSeek::Force(handler->GetPlayer(), event.value_or("")));
+        return true;
     }
 
     // Sends its own error so the core does not append its generic help text.

@@ -19,6 +19,7 @@
 #include "TofuGearTiers.h"
 #include "TofuElites.h"
 #include "TofuModes.h"
+#include "TofuSeek.h"
 #include "TofuPopulation.h"
 #include "TofuTemperament.h"
 #include "TravelMgr.h"
@@ -189,6 +190,7 @@ bool PlayerbotAIConfig::Initialize()
     TofuTemperament::Load();  // Tofu: whom random bots fight, and how
     TofuModes::Load();  // Tofu: what random bots spend their time on
     TofuElites::Load();  // Tofu: the units of the level 80 elites
+    TofuSeek::Load();  // Tofu: bots that visit players
     PreferClassArmorType  = sConfigMgr->GetOption<bool>("Playerbots.PreferClassArmorType", false);
     PreferredSpecWeapons  = sConfigMgr->GetOption<bool>("Playerbots.PreferredSpecWeapons", false);
 

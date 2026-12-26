@@ -200,6 +200,17 @@ Playerbots.TofuModes.CityMinMinutes = 15
 Playerbots.TofuModes.CityMaxMinutes = 60
 Playerbots.TofuModes.HuntingMaxMinutes = 60
 
+# Tofu: visits. Very rarely a normal bot of the fixed population rides up to a character a human plays, for one event: a buff with a story (a class buff from a bot of the same faction), or a death roll for gold (a bot of the other faction; it puts up as much as the character and may pay badly). The character rolls for it once a minute while online and not AFK, so the number of bots and players does not matter; a visit that is due waits until the character is outdoors in the open world and out of combat. The visitor fits the zone: at least its lowest level, at most its highest or the character's own (ZoneBracket). Test: .playerbots seek [buffer|roller]. Needs TofuPopulation.Enable = 1. Read at server start only.
+#   Enable        - 0 (off) or 1
+#   HoursPerVisit - hours played by one character per visit, on average
+#   MaxStakeGold  - the highest stake of a death roll
+#   BufferWeight, RollerWeight - how often each event is picked (0 = never)
+Playerbots.TofuSeek.Enable = 0
+Playerbots.TofuSeek.HoursPerVisit = 21
+Playerbots.TofuSeek.MaxStakeGold = 100
+Playerbots.TofuSeek.BufferWeight = 1
+Playerbots.TofuSeek.RollerWeight = 1
+
 ####################################################################################################
 
 ###################################

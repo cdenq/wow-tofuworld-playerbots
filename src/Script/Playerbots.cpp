@@ -31,6 +31,7 @@
 #include "SessionScript.h"
 #include "TofuAutonomousAlt.h"
 #include "TofuPopulation.h"
+#include "TofuSeek.h"
 #include "TofuTemperament.h"
 #include "WorldScript.h"
 #include "cmath"
@@ -282,6 +283,10 @@ public:
             return true;
         }
 
+        // Tofu: a visiting bot hears it as a part of its visit, not as a command.
+        if (TofuSeek::IsSeeking(receiver))
+            return true;
+
         // Tofu: an autonomous alt answers a person who may not control it with a fixed line and takes no command.
         if (TofuAutonomousAlt::HandleStrangerWhisper(receiver, player))
             return true;
@@ -460,6 +465,8 @@ public:
         if (player == nullptr)
             return;
 
+        TofuSeek::OnPacketSent(session, packet);  // Tofu: rolls of a visited player
+
         PlayerbotAI* botAI = PlayerbotsMgr::instance().GetPlayerbotAI(player);
 
         if (botAI != nullptr)
@@ -471,6 +478,7 @@ public:
 
     bool CanPacketReceive(WorldSession* session, WorldPacket const& packet) override
     {
+        TofuSeek::OnPacketReceived(session, packet);  // Tofu: answers of a visited player
         if (Player* player = session->GetPlayer())
             if (PlayerbotMgr* playerbotMgr = GET_PLAYERBOT_MGR(player))
                 playerbotMgr->HandleMasterIncomingPacket(packet);
@@ -587,6 +595,7 @@ public:
         sRandomPlayerbotMgr.UpdateSessions();  // Per-bot packet queues, world thread only
         PlayerbotWorldThreadProcessor::instance().Update(diff);
         sRandomPlayerbotMgr.UpdateAI(diff);  // World thread only
+        TofuSeek::Update(diff);  // Tofu
     }
 
     // Runs before the sessions are kicked on server shutdown

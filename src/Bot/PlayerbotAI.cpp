@@ -8,6 +8,7 @@
 #include "TofuBotChannel.h"
 #include "TofuAutonomousAlt.h"
 #include "TofuPopulation.h"
+#include "TofuSeek.h"
 #include "AiFactory.h"
 #include "BudgetValues.h"
 #include "ChannelMgr.h"
@@ -278,6 +279,10 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     // against it) blocks LFG teleports. Unit::IsFalling() is the flag test, so real falls keep theirs.
     if (!bot->Unit::IsFalling())
         bot->SetFallInformation(0, bot->GetPositionZ());
+
+    // Tofu: on a visit to a player it is moved from there.
+    if (TofuSeek::IsSeeking(bot))
+        return;
 
     // Handle cheat options (set bot health and power if cheats are enabled)
     if (bot->IsAlive() &&
