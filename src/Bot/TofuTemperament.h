@@ -75,6 +75,9 @@ struct Death
     uint32 time = 0;  // unix time
 };
 
+// The lowest level that belongs in the zone (Playerbots.ZoneBracket.*), or 0 when the zone has no bracket.
+uint32 ZoneLowestLevel(uint32 zoneId);
+
 // World thread: the deaths since the last call that need something done (not CONTINUE).
 std::vector<Death> TakeDeaths();
 

@@ -591,6 +591,12 @@ bool ApplyPvPFlag(Player* bot)
     return true;
 }
 
+uint32 ZoneLowestLevel(uint32 zoneId)
+{
+    auto const it = sPlayerbotAIConfig.ZoneBrackets.find(zoneId);
+    return it != sPlayerbotAIConfig.ZoneBrackets.end() ? it->second.first : 0;
+}
+
 std::vector<Death> TakeDeaths()
 {
     std::unique_lock lock(g_Mutex);

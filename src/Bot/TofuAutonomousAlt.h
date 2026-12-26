@@ -426,8 +426,8 @@ struct GankSettings
     uint32 assassinGuildId = 0;  // the assassin guild (0: none)
     uint32 assassinHardcoreWindow = 1;  // an assassin attacks a Hardcore victim at most this many levels apart
     uint32 assassinMaxPerVictim = 1;  // assassins hunting one victim at a time
-    bool assassinTargetAltbots = true;  // assassins hunt players' and autonomous altbots too
-    bool assassinTargetRandomBots = true;  // assassins hunt random and addclass bots too
+    bool assassinTargetAltbots = true;  // gankers of every tier hunt players' and autonomous altbots too
+    bool assassinTargetRandomBots = true;  // gankers of every tier hunt random and addclass bots too
 };
 
 enum class GankTier : uint8

@@ -272,12 +272,17 @@ bool IsGankPrey(Player* ganker, Player* victim)
     GankSettings const settings = GetGankSettings();
     GankTier const tier = GetGankTier(ganker);
 
-    if (tier == GankTier::ASSASSIN && !IsClientPlayer(victim))
+    // Hunters of every tier hunt characters a human plays; the two settings can add bots.
+    if (!IsClientPlayer(victim))
     {
         bool const randomBot = sRandomPlayerbotMgr.IsRandomBot(victim) || sRandomPlayerbotMgr.IsAddclassBot(victim);
         if (randomBot ? !settings.assassinTargetRandomBots : !settings.assassinTargetAltbots)
             return false;
     }
+
+    // An assassin has to belong in the zone its victim is in: a level 40 one never comes to Northrend.
+    if (tier == GankTier::ASSASSIN && ganker->GetLevel() < TofuTemperament::ZoneLowestLevel(victim->GetZoneId()))
+        return false;
 
     // The level cap, and for a random bot its disposition, the Hardcore rule, and its appetite.
     if (!TofuTemperament::IsPrey(ganker, victim))
