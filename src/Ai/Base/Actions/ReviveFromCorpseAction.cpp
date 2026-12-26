@@ -14,6 +14,7 @@
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
 #include "ServerFacade.h"
+#include "TofuEliteFights.h"
 
 // Top of the default start-zone brackets (Playerbots.ZoneBracket.*).
 constexpr uint32 START_ZONE_GRAVEYARD_MAX_LEVEL = 12;
@@ -43,7 +44,7 @@ bool ReviveFromCorpseAction::Execute(Event event)
         }
     }
 
-    if (!corpse)
+    if (!corpse || TofuElites::RevivesItself(bot))  // Tofu
         return false;
 
     // if (corpse->GetGhostTime() + bot->GetCorpseReclaimDelay(corpse->GetType() == CORPSE_RESURRECTABLE_PVP) >
@@ -86,7 +87,7 @@ bool FindCorpseAction::Execute(Event /*event*/)
 
     Player* groupLeader = botAI->GetGroupLeader();
     Corpse* corpse = bot->GetCorpse();
-    if (!corpse)
+    if (!corpse || TofuElites::RevivesItself(bot))  // Tofu
         return false;
 
     // if (groupLeader)

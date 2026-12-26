@@ -7,6 +7,7 @@
 #include "PlayerbotAI.h"
 #include "TofuBotChannel.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuPopulation.h"
 #include "TofuSeek.h"
 #include "AiFactory.h"
@@ -4844,6 +4845,10 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
 
     // Tofu: enrolled autonomous alts keep their full AI running even with no real player nearby.
     if (TofuAutonomousAlt::IsActive(bot))
+        return true;
+
+    // Tofu: an elite unit on a hunt rides to its victim from wherever it is, and its dead come back.
+    if (TofuElites::IsElite(bot->GetGUID().GetCounter()) && (!bot->IsAlive() || TofuAutonomousAlt::IsHunting(bot)))
         return true;
 
     // all bots forced active, no rotation or scaling needed

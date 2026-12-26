@@ -163,7 +163,7 @@ void Load()
     settings.shares[IndexOf(Role::GANKER)] = ReadShares("GankerShares", "20,25,55");
     settings.shares[IndexOf(Role::ASSASSIN)] = ReadShares("AssassinShares", "60,32,8");
     settings.shares[IndexOf(Role::ROLEPLAYER)] = ReadShares("RoleplayerShares", "25,65,0");
-    settings.shares[IndexOf(Role::ELITE)] = ReadShares("EliteShares", "31,61,0");
+    settings.shares[IndexOf(Role::ELITE)] = ReadShares("EliteShares", "33,63,4");
     settings.worldMin = minutes("WorldMinMinutes", 30);
     settings.worldMax = std::max(settings.worldMin, minutes("WorldMaxMinutes", 120));
     settings.cityMin = minutes("CityMinMinutes", 15);

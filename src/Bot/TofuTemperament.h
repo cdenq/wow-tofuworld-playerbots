@@ -41,6 +41,9 @@ bool Applies(Player* bot);
 // Hardcore rule, and appetite. True while disabled.
 bool IsPrey(Player* bot, Player* target);
 
+// A Hardcore character: a player's or an autonomous alt.
+bool IsHardcore(Player* player);
+
 // Any thread. IsPrey, and the kill cooldown is over. The caller handles self-defense and the flag. True while disabled.
 bool MayStartFight(Player* bot, Player* target);
 
@@ -81,6 +84,9 @@ uint32 ZoneLowestLevel(uint32 zoneId);
 
 // World thread: the deaths since the last call that need something done (not CONTINUE).
 std::vector<Death> TakeDeaths();
+
+// World thread: the bot goes to another zone than this one of its level, as after a death it has had enough of.
+void Leave(uint32 guid, uint32 zoneId);
 
 // World thread, from RandomPlayerbotMgr::Revive: true once after a death with the outcome CONTINUE, so the bot is not
 // teleported away.

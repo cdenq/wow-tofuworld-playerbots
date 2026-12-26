@@ -435,7 +435,8 @@ enum class GankTier : uint8
     NONE = 0,
     ALT,  // autonomous alt with the gank role
     MAP,  // random bot in the map ganker guild
-    ASSASSIN  // random bot in the assassin guild
+    ASSASSIN,  // random bot in the assassin guild
+    ELITE  // member of an aggressive elite unit (TofuElites); the unit hunts as one, and playerbots runs the hunt itself
 };
 
 void SetGankSettings(GankSettings const& settings);

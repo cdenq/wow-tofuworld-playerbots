@@ -9,6 +9,7 @@
 #include "Creature.h"
 #include "GameGraveyard.h"
 #include "Playerbots.h"
+#include "TofuEliteFights.h"
 #include "TofuTemperament.h"
 #include "Timer.h"
 #include "TravelMgr.h"
@@ -24,6 +25,9 @@ constexpr uint32 RUN_STEP_MS = 3500;
 constexpr float ENEMY_RANGE = 80.0f;
 constexpr float SHELTER_RANGE = 600.0f;  // a farther guard, flight master, or graveyard is no help
 constexpr float SHELTER_REACHED = 10.0f;
+constexpr float ELITE_JOIN_HEALTH = 50.0f;    // an elite joins a fight of its unit from here
+constexpr float ELITE_ATTACK_RANGE = 40.0f;   // closer than this, with line of sight, the combat engine takes over
+constexpr float ELITE_CHASE_RANGE = 200.0f;
 
 // The nearest friendly guard in sight, flight master, or graveyard.
 bool FindShelter(Player* bot, GuidVector const& npcs, float& x, float& y)
@@ -62,6 +66,7 @@ bool FindShelter(Player* bot, GuidVector const& npcs, float& x, float& y)
 void TofuTemperamentStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("tofu run", {NextAction("tofu run", ACTION_RUN)}));
+    triggers.push_back(new TriggerNode("tofu elite fight", {NextAction("tofu elite fight", ACTION_HIGH + 5)}));
     triggers.push_back(new TriggerNode("tofu greet", {NextAction("tofu greet", ACTION_RUN)}));
 }
 
@@ -70,6 +75,40 @@ bool TofuRunTrigger::IsActive() { return TofuTemperament::UpdateRunning(bot); }
 bool TofuGreetTrigger::IsActive() { return !bot->IsInCombat() && TofuTemperament::Applies(bot); }
 
 bool TofuGreetAction::Execute(Event /*event*/) { return TofuTemperament::GreetNearbyPlayer(bot); }
+
+// The enemy of the bot's unit that it can go for now, or nullptr.
+static Player* EliteFoe(Player* bot)
+{
+    if (!bot->IsAlive() || bot->IsInCombat() || bot->IsInFlight())
+        return nullptr;
+
+    ObjectGuid const foe = TofuElites::FoeOf(bot);
+    Player* enemy = foe ? ObjectAccessor::GetPlayer(*bot, foe) : nullptr;
+    if (!enemy || !enemy->IsAlive() || !enemy->IsPvP() || !bot->IsWithinDist(enemy, ELITE_CHASE_RANGE) ||
+        !bot->IsValidAttackTarget(enemy))
+        return nullptr;
+    return enemy;
+}
+
+bool TofuEliteFightTrigger::IsActive()
+{
+    Player* enemy = EliteFoe(bot);
+    if (!enemy || PlayerbotAI::IsHeal(bot))
+        return false;
+
+    // Alone against it again: only when the whole unit is ready. While a mate fights, half health is enough.
+    return TofuElites::IsRallied(bot) || (enemy->IsInCombat() && bot->GetHealthPct() >= ELITE_JOIN_HEALTH);
+}
+
+bool TofuEliteFightAction::Execute(Event /*event*/)
+{
+    Player* enemy = EliteFoe(bot);
+    if (!enemy)
+        return false;
+    if (bot->IsWithinDist(enemy, ELITE_ATTACK_RANGE) && bot->IsWithinLOSInMap(enemy))
+        return Attack(enemy);
+    return MoveNear(enemy, ELITE_ATTACK_RANGE / 2.0f);
+}
 
 bool TofuRunAction::Execute(Event /*event*/)
 {

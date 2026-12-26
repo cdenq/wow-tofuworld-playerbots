@@ -15,6 +15,7 @@
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "ServerFacade.h"
+#include "TofuEliteFights.h"
 
 // ReleaseSpiritAction implementation
 bool ReleaseSpiritAction::Execute(Event event)
@@ -170,6 +171,9 @@ bool AutoReleaseSpiritAction::HandleBattlegroundSpiritHealer()
 
 bool AutoReleaseSpiritAction::ShouldAutoRelease() const
 {
+    if (TofuElites::KeepsLying(bot))  // Tofu
+        return false;
+
     if (!bot->GetGroup())
         return true;
 

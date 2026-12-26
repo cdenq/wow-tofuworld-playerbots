@@ -30,6 +30,7 @@
 #include "ServerScript.h"
 #include "SessionScript.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuEliteFights.h"
 #include "TofuPopulation.h"
 #include "TofuSeek.h"
 #include "TofuTemperament.h"
@@ -596,6 +597,7 @@ public:
         PlayerbotWorldThreadProcessor::instance().Update(diff);
         sRandomPlayerbotMgr.UpdateAI(diff);  // World thread only
         TofuSeek::Update(diff);  // Tofu
+        TofuElites::UpdateFights(diff);  // Tofu
     }
 
     // Runs before the sessions are kicked on server shutdown

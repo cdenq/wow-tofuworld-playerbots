@@ -64,7 +64,7 @@ bool NerveRuns(Nerve nerve, bool wasRunning, float health, float enemyHealth, fl
     }
 }
 
-AfterDeath AfterDeathOutcome(Tenacity tenacity, uint32 comebacks, uint32 roll, bool neverQuits)
+AfterDeath AfterDeathOutcome(Tenacity tenacity, uint32 comebacks, uint32 roll)
 {
     struct Profile
     {
@@ -75,7 +75,7 @@ AfterDeath AfterDeathOutcome(Tenacity tenacity, uint32 comebacks, uint32 roll, b
     constexpr std::array<Profile, TENACITY_COUNT> PROFILES = {{{70, 25, 4}, {50, 40, 3}, {30, 50, 2}}};
 
     Profile const& profile = PROFILES[std::min<uint32>(static_cast<uint32>(tenacity), TENACITY_COUNT - 1)];
-    if (neverQuits || roll < profile.continuePct)
+    if (roll < profile.continuePct)
         return comebacks < profile.maxComebacks ? AfterDeath::CONTINUE : AfterDeath::RELOCATE;
     return roll < profile.continuePct + profile.relocatePct ? AfterDeath::RELOCATE : AfterDeath::QUIT;
 }

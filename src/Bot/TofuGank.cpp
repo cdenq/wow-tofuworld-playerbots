@@ -26,6 +26,7 @@
 #include "RandomPlayerbotMgr.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuElites.h"
 #include "TofuTemperament.h"
 
 namespace TofuAutonomousAlt
@@ -63,7 +64,7 @@ bool AreaHasFlag(uint32 areaId, uint32 flag)
 // A game client drives the character (a selfbot is a real client with a PlayerbotAI).
 bool IsClientPlayer(Player* player) { return IsRealPlayer(player) || IsSelfBot(player); }
 
-bool ClaimsVictims(GankTier tier) { return tier == GankTier::MAP || tier == GankTier::ASSASSIN; }
+bool ClaimsVictims(GankTier tier) { return tier != GankTier::NONE && tier != GankTier::ALT; }
 
 bool IsForbiddenPlace(uint32 zoneId, uint32 areaId)
 {
@@ -103,6 +104,7 @@ void SetGanker(ObjectGuid::LowType guid, bool ganker)
 
 void SetHunting(ObjectGuid::LowType guid, bool hunting)
 {
+    guid = TofuElites::LeadOf(guid);
     {
         std::unique_lock lock(g_GankMutex);
         if (hunting)
@@ -141,6 +143,9 @@ GankTier GetGankTier(Player* bot)
     if (guildTier != GankTier::NONE && sRandomPlayerbotMgr.IsRandomBot(bot))
         return guildTier;
 
+    if (TofuElites::Traits traits; TofuElites::GetTraits(bot->GetGUID().GetCounter(), traits) && traits.aggressive)
+        return GankTier::ELITE;
+
     return GankTier::NONE;
 }
 
@@ -162,7 +167,7 @@ bool IsGankTargetTaken(Player* ganker, Player* victim)
         return false;
 
     uint32 const cap = tier == GankTier::ASSASSIN ? std::max<uint32>(1, GetGankSettings().assassinMaxPerVictim) : 1;
-    ObjectGuid::LowType const self = ganker->GetGUID().GetCounter();
+    ObjectGuid::LowType const self = TofuElites::LeadOf(ganker->GetGUID().GetCounter());
 
     std::lock_guard lock(g_GankTargetMutex);
     uint32 others = 0;
@@ -188,19 +193,22 @@ bool ClaimGankTarget(Player* ganker, Player* victim)
     if (tier == GankTier::MAP)
         claim.zoneId = victim->GetZoneId();
 
+    ObjectGuid::LowType const self = TofuElites::LeadOf(ganker->GetGUID().GetCounter());
     std::lock_guard lock(g_GankTargetMutex);
-    g_GankClaims[ganker->GetGUID().GetCounter()] = claim;
+    g_GankClaims[self] = claim;
     return true;
 }
 
 void ReleaseGankTarget(ObjectGuid::LowType ganker)
 {
+    ganker = TofuElites::LeadOf(ganker);
     std::lock_guard lock(g_GankTargetMutex);
     g_GankClaims.erase(ganker);
 }
 
 GankClaim GetGankClaim(ObjectGuid::LowType ganker)
 {
+    ganker = TofuElites::LeadOf(ganker);
     std::lock_guard lock(g_GankTargetMutex);
     auto const itr = g_GankClaims.find(ganker);
     return itr != g_GankClaims.end() ? itr->second : GankClaim();
@@ -208,6 +216,7 @@ GankClaim GetGankClaim(ObjectGuid::LowType ganker)
 
 void SetGankRideStuck(ObjectGuid::LowType ganker, bool stuck)
 {
+    ganker = TofuElites::LeadOf(ganker);
     std::lock_guard lock(g_GankTargetMutex);
     if (auto const itr = g_GankClaims.find(ganker); itr != g_GankClaims.end())
         itr->second.stuck = stuck;
@@ -218,8 +227,9 @@ bool IsHunting(Player* bot)
     if (!IsGanker(bot))
         return false;
 
+    ObjectGuid::LowType const self = TofuElites::LeadOf(bot->GetGUID().GetCounter());
     std::shared_lock lock(g_GankMutex);
-    return g_Hunting.contains(bot->GetGUID().GetCounter());
+    return g_Hunting.contains(self);
 }
 
 void ReplaceHardcorePlayers(std::vector<ObjectGuid::LowType> const& guids)
@@ -275,6 +285,9 @@ bool IsGankPrey(Player* ganker, Player* victim)
     // Hunters of every tier hunt characters a human plays; the two settings can add bots.
     if (!IsClientPlayer(victim))
     {
+        // Elites only ever hunt people.
+        if (tier == GankTier::ELITE)
+            return false;
         bool const randomBot = sRandomPlayerbotMgr.IsRandomBot(victim) || sRandomPlayerbotMgr.IsAddclassBot(victim);
         if (randomBot ? !settings.assassinTargetRandomBots : !settings.assassinTargetAltbots)
             return false;

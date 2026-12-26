@@ -15,6 +15,7 @@
 #include "Playerbots.h"
 #include "Timer.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuEliteFights.h"
 #include "TofuTemperament.h"
 
 namespace
@@ -47,7 +48,7 @@ bool TofuGankHuntTrigger::IsActive()
     if (bot->GetHealthPct() < GANK_READY_HEALTH_PCT)
         return false;
 
-    return TofuAutonomousAlt::IsHunting(bot);
+    return TofuAutonomousAlt::IsHunting(bot) && TofuElites::IsRallied(bot);
 }
 
 bool TofuGankFleeTrigger::IsActive()

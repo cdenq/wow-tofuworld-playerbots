@@ -6,6 +6,7 @@
 
 #include "RandomPlayerbotMgr.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuEliteFights.h"
 #include "TofuElites.h"
 #include "TofuGearTiers.h"
 #include "TofuModes.h"
@@ -1083,8 +1084,19 @@ void RandomPlayerbotMgr::TofuUpdateBehavior()
                       if (inUnit)
                           if (Player* leader = botAI->GetGroupLeader(); leader && leader != bot && leader->IsInCombat())
                               return false;
-                      if (botAI->HasPlayerNearby(150.0f) && now < death.time + CORPSE_WATCHED_SECONDS)
+                      bool const watched = botAI->HasPlayerNearby(150.0f);
+                      if (watched && now < death.time + CORPSE_WATCHED_SECONDS)
                           return false;
+                      // An elite never gets up beside its killer: it goes to the graveyard first, and waits there too.
+                      if (watched && bot->isDead() && TofuElites::IsElite(death.guid))
+                      {
+                          if (!bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
+                          {
+                              bot->BuildPlayerRepop();
+                              bot->RepopAtGraveyard();
+                          }
+                          return false;
+                      }
 
                       if (bot->isDead())
                       {
@@ -1160,10 +1172,11 @@ void RandomPlayerbotMgr::TofuUpdateMode(Player* bot)
             botAI->rpgInfo.ChangeToIdle();
             break;
         case Mode::WORLD:
-            // Back to the zones of its level: from a city, and for an assassin from a hunt or after a login, since it
+            // Back to the zones of its level: from a city, and for an assassin or elite from a hunt or after a login, since it
             // may have logged out far away. A map ganker hunts in the zone it is in anyway.
             if (inCapital || current == Mode::CITY ||
-                (current != Mode::WORLD && TofuPopulation::HasRole(guid, TofuPopulation::Role::ASSASSIN)))
+                (current != Mode::WORLD && (TofuPopulation::HasRole(guid, TofuPopulation::Role::ASSASSIN) ||
+                                             TofuPopulation::HasRole(guid, TofuPopulation::Role::ELITE))))
             {
                 TofuTeleportForLevel(bot);
                 if (!bot->IsBeingTeleported())
@@ -1917,6 +1930,9 @@ bool RandomPlayerbotMgr::ProcessBot(Player* bot)
     // if death revive
     if (bot->isDead())
     {
+        if (TofuElites::RevivesItself(bot))  // Tofu
+            return false;
+
         if (!GetEventValue(botId, "dead"))
         {
             uint32 randomTime =

@@ -8,11 +8,14 @@
 // non-combat engines. It does nothing for a bot without a temperament.
 // - Trigger "tofu run": the bot runs from a character it is afraid of, or from a fight its nerve gave up. Action "tofu
 //   run": away from the enemies, toward the nearest guard, flight master, or graveyard when that is not past them.
+// - Trigger "tofu elite fight" (non-combat): a member of an elite unit joins its unit's fight, or goes back to the enemy
+//   after it healed (Bot/TofuEliteFights.h). Healers follow and heal instead.
 // - Trigger "tofu greet" (non-combat): a passive or defensive bot tells an enemy player nearby what to expect.
 
 #ifndef PLAYERBOTS_TOFUTEMPERAMENTSTRATEGY_H
 #define PLAYERBOTS_TOFUTEMPERAMENTSTRATEGY_H
 
+#include "AttackAction.h"
 #include "MovementActions.h"
 #include "Strategy.h"
 #include "Trigger.h"
@@ -53,6 +56,22 @@ public:
 
 private:
     uint32 _stepUntil = 0;  // getMSTime() until which its last step takes
+};
+
+class TofuEliteFightTrigger : public Trigger
+{
+public:
+    TofuEliteFightTrigger(PlayerbotAI* botAI) : Trigger(botAI, "tofu elite fight") {}
+
+    bool IsActive() override;
+};
+
+class TofuEliteFightAction : public AttackAction
+{
+public:
+    TofuEliteFightAction(PlayerbotAI* botAI) : AttackAction(botAI, "tofu elite fight") {}
+
+    bool Execute(Event event) override;
 };
 
 class TofuGreetAction : public Action

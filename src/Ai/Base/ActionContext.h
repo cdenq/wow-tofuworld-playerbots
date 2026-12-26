@@ -108,6 +108,7 @@ public:
         creators["tofu gank hunt"] = &ActionContext::tofu_gank_hunt;
         creators["tofu gank ride"] = &ActionContext::tofu_gank_ride;
         creators["tofu run"] = &ActionContext::tofu_run;
+        creators["tofu elite fight"] = &ActionContext::tofu_elite_fight;
         creators["tofu greet"] = &ActionContext::tofu_greet;
         creators["flee with pet"] = &ActionContext::flee_with_pet;
         creators["avoid aoe"] = &ActionContext::avoid_aoe;
@@ -341,6 +342,7 @@ private:
     static Action* tofu_gank_hunt(PlayerbotAI* botAI) { return new TofuGankHuntAction(botAI); }
     static Action* tofu_gank_ride(PlayerbotAI* botAI) { return new TofuGankRideAction(botAI); }
     static Action* tofu_run(PlayerbotAI* botAI) { return new TofuRunAction(botAI); }
+    static Action* tofu_elite_fight(PlayerbotAI* botAI) { return new TofuEliteFightAction(botAI); }
     static Action* tofu_greet(PlayerbotAI* botAI) { return new TofuGreetAction(botAI); }
     static Action* flee_with_pet(PlayerbotAI* botAI) { return new FleeWithPetAction(botAI); }
     static Action* avoid_aoe(PlayerbotAI* botAI) { return new AvoidAoeAction(botAI); }

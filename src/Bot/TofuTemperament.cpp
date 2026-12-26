@@ -19,6 +19,7 @@
 #include "StringConvert.h"
 #include "Tokenize.h"
 #include "TofuAutonomousAlt.h"
+#include "TofuEliteFights.h"
 #include "TofuElites.h"
 #include "TofuPopulation.h"
 
@@ -36,6 +37,11 @@ constexpr float SAFE_RANGE = 45.0f;           // farther away it stops running
 constexpr float FIGHT_RANGE = 80.0f;          // players it fights that are farther away do not count
 constexpr float GREET_RANGE = 12.0f;
 constexpr uint32 RUN_SECONDS = 20;            // the longest run from a character that does not attack
+constexpr float ELITE_BREAK_HEALTH = 35.0f;    // an elite below this breaks off a fight with players
+constexpr float ELITE_RETURN_HEALTH = 70.0f;   // and fights on from here
+constexpr float ELITE_FINISH_HEALTH = 15.0f;   // but not while its enemy is this close to dead
+constexpr uint32 ELITE_BREAK_SECONDS = 15;     // the longest try to get away; then it turns and fights
+constexpr uint32 ELITE_BREAK_PAUSE_SECONDS = 30;
 constexpr uint32 RUN_PAUSE_SECONDS = 60;      // then it goes back to what it did, that character near or not
 constexpr uint32 GREET_BOT_SECONDS = 1800;    // one bot to one character
 constexpr uint32 GREET_PLAYER_SECONDS = 60;   // all bots to one character
@@ -305,6 +311,8 @@ bool HasHadEnough(Player* bot, ObjectGuid target)
 {
     if (!Applies(bot))
         return false;
+    if (TofuElites::IsElite(Low(bot)))
+        return TofuElites::IsDoneWith(Low(bot), target.GetCounter());
 
     std::shared_lock lock(g_Mutex);
     auto const it = g_Bots.find(Low(bot));
@@ -313,6 +321,16 @@ bool HasHadEnough(Player* bot, ObjectGuid target)
 
     auto const kills = it->second.kills.find(target.GetCounter());
     return kills != it->second.kills.end() && kills->second >= it->second.appetite;
+}
+
+bool IsHardcore(Player* player)
+{
+    if (TofuAutonomousAlt::IsHardcorePlayer(Low(player)) || TofuAutonomousAlt::IsHardcore(player))
+        return true;
+
+    // mod-autonomous-altbots fills that list every few seconds, and only while gankers are on: ask mod-challenge-modes'
+    // own setting too (0 = Hardcore). Only for characters with a client: reading it gives a bot a settings row.
+    return IsClient(player) && player->GetPlayerSetting("mod-challenge-modes", 0).value;
 }
 
 bool IsPrey(Player* bot, Player* target)
@@ -334,9 +352,10 @@ bool IsPrey(Player* bot, Player* target)
     if (!Attacks(self.disposition, diff, self.parity) || HasHadEnough(bot, target->GetGUID()))
         return false;
 
-    // Every bot is honorable toward a Hardcore character, and a Hardcore bot is never a target.
-    if (TofuAutonomousAlt::IsHardcorePlayer(Low(target)) || TofuAutonomousAlt::IsHardcore(target))
-        return IsClient(target) && Attacks(Disposition::HONORABLE, diff);
+    // Every bot is honorable toward a Hardcore character, and a Hardcore bot is never a target. An elite neither hunts nor
+    // attacks one.
+    if (IsHardcore(target))
+        return !self.parity && IsClient(target) && Attacks(Disposition::HONORABLE, diff);
 
     return true;
 }
@@ -393,11 +412,28 @@ bool UpdateRunning(Player* bot)
 
     if (fights)
     {
-        // It keeps running while hit until its health is low; then its nerve decides.
         float const health = bot->GetHealthPct();
-        nerve = NerveRuns(self.nerve, nerve, health, enemyHealth, g_Settings.nerveHealth);
-        if (health < g_Settings.nerveHealth)
-            shy = false;
+        if (self.parity)
+        {
+            // An elite breaks off to heal, and turns to fight again when it cannot get away.
+            if (!nerve && health < ELITE_BREAK_HEALTH && enemyHealth > ELITE_FINISH_HEALTH && now >= pause)
+            {
+                nerve = true;
+                since = now;
+            }
+            else if (nerve && (health >= ELITE_RETURN_HEALTH || now >= since + ELITE_BREAK_SECONDS))
+            {
+                nerve = false;
+                pause = now + ELITE_BREAK_PAUSE_SECONDS;
+            }
+        }
+        else
+        {
+            // It keeps running while hit until its health is low; then its nerve decides.
+            nerve = NerveRuns(self.nerve, nerve, health, enemyHealth, g_Settings.nerveHealth);
+            if (health < g_Settings.nerveHealth)
+                shy = false;
+        }
     }
     else
     {
@@ -472,6 +508,8 @@ void OnKill(Player* killer, Player* killed)
         return;
 
     uint32 const victim = Low(killed);
+    TofuElites::RecordKill(Low(killer), victim);
+
     std::unique_lock lock(g_Mutex);
     if (auto const it = g_Bots.find(Low(killer)); it != g_Bots.end())
     {
@@ -506,6 +544,9 @@ void OnDied(Player* player)
 
     uint32 const now = Now();
     uint32 const guid = Low(player);
+    bool const elite = TofuElites::IsElite(guid);
+    if (elite)
+        TofuElites::RecordDeath(guid);
     uint32 const roll = urand(0, 99);
 
     std::unique_lock lock(g_Mutex);
@@ -519,7 +560,9 @@ void OnDied(Player* player)
     self.shyRunning = false;
     self.nerveRunning = false;
 
-    AfterDeath outcome = AfterDeathOutcome(self.tenacity, self.comebacks[killer], roll, self.parity);
+    // An elite unit counts its own deaths to players (TofuEliteFights) and comes back by itself.
+    AfterDeath outcome =
+        elite ? AfterDeath::CONTINUE : AfterDeathOutcome(self.tenacity, self.comebacks[killer], roll);
     if (!killer)
     {
         std::erase_if(self.creatureDeaths, [now](uint32 time) { return now >= time + DEATH_WINDOW_SECONDS; });
@@ -610,6 +653,12 @@ uint32 ZoneLowestLevel(uint32 zoneId)
 {
     auto const it = sPlayerbotAIConfig.ZoneBrackets.find(zoneId);
     return it != sPlayerbotAIConfig.ZoneBrackets.end() ? it->second.first : 0;
+}
+
+void Leave(uint32 guid, uint32 zoneId)
+{
+    std::unique_lock lock(g_Mutex);
+    g_Deaths.push_back({guid, AfterDeath::RELOCATE, zoneId, Now()});
 }
 
 std::vector<Death> TakeDeaths()

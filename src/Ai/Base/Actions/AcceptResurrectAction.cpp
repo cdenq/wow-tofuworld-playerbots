@@ -5,12 +5,13 @@
  */
 
 #include "AcceptResurrectAction.h"
+#include "TofuEliteFights.h"
 #include "Event.h"
 #include "Playerbots.h"
 
 bool AcceptResurrectAction::Execute(Event event)
 {
-    if (bot->IsAlive())
+    if (bot->IsAlive() || TofuElites::WaitsToAccept(bot))  // Tofu: an elite takes the offer later
         return false;
 
     WorldPacket p(event.getPacket());
