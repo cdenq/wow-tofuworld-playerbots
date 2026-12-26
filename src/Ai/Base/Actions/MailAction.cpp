@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "Mail.h"
 #include "Playerbots.h"
+#include "ScriptMgr.h"
 
 std::map<std::string, MailProcessor*> MailAction::processors;
 
@@ -88,6 +89,18 @@ public:
         }
 
         ObjectGuid mailbox = FindMailbox(botAI);
+
+        // Tofu: the handlers below are called directly, so the packet hooks are asked here, before the mail is removed: mod-challenge-modes refuses mail a challenge character may not take from.
+        WorldPacket check(mail->money ? CMSG_MAIL_TAKE_MONEY : CMSG_MAIL_TAKE_ITEM);
+        check << mailbox << uint32(mail->messageID);
+        if (!mail->money && !mail->items.empty())
+            check << uint32(mail->items.front().item_guid);
+        if ((mail->money || !mail->items.empty()) && !sScriptMgr->CanPacketReceive(bot->GetSession(), check))
+        {
+            botAI->TellError("I may not take anything out of: " + mail->subject);
+            return false;
+        }
+
         if (mail->money)
         {
             std::ostringstream out;
